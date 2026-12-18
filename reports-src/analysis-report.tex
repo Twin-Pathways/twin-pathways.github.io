@@ -1,0 +1,1726 @@
+% GENIE5 - CS491 Analysis and Requirements Report
+% Structure follows the course template (CS491_Analysis_and_Requirement_Report_Template_v2.2).
+% Compile with latexmk -pdf from docs/. Screenshots: docs/analysis-report-figures/.
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{pgfgantt}
+\usetikzlibrary{arrows.meta, fit, backgrounds, positioning, shapes.geometric, shapes.multipart, calc}
+\usepackage{hyperref}
+\usepackage{xurl}
+
+\hypersetup{colorlinks=true, linkcolor=black, urlcolor=blue!50!black, citecolor=black}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=0.15em, topsep=0.3em}
+\renewcommand{\arraystretch}{1.25}
+\graphicspath{{analysis-report-figures/}}
+\captionsetup[table]{position=top}
+
+\newcommand{\gen}{GENIE5}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% UML styles
+\tikzset{
+  arr/.style={-{Stealth[length=1.8mm]}, semithick},
+  ret/.style={-{Stealth[length=1.8mm]}, semithick, dashed},
+  cls/.style={draw, rectangle split, rectangle split parts=2, rectangle split part align={center,left},
+    fill=blue!6, font=\scriptsize, inner sep=3pt, align=left},
+  itf/.style={draw, fill=orange!10, font=\scriptsize, inner sep=3pt, align=center},
+  impl/.style={draw, fill=blue!6, font=\scriptsize, inner sep=3pt, align=center},
+  comp/.style={{Diamond[fill=black, length=2.6mm, width=1.5mm]}-, semithick},
+  inh/.style={-{Triangle[open, length=2.2mm, width=2.2mm]}, semithick},
+  real/.style={-{Triangle[open, length=2.2mm, width=2.2mm]}, semithick, dashed},
+  mult/.style={font=\scriptsize, inner sep=1.5pt},
+}
+
+\begin{document}
+
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+    \centering
+    \vspace*{0.4cm}
+    \Large
+    \textbf{Bilkent University}\\
+    Department of Computer Engineering\\
+    \vspace{1.2cm}
+    \LARGE
+    Senior Design Project\\
+    \vspace{0.3cm}
+    \textbf{T-2632}\\
+    \vspace{0.8cm}
+    \Huge
+    \textbf{GENIE5}\\
+    \vspace{0.3cm}
+    \LARGE
+    GEne Network Inference from Evidence\\
+    \vspace{1.2cm}
+    \Huge
+    \textbf{Analysis and Requirements Report}\\
+    \vspace{1.2cm}
+
+    \large
+    \begin{tabular}{lll}
+    22302668 & S\i rr\i{} Kaan O\u{g}uzkan & kaan.oguzkan@ug.bilkent.edu.tr\\
+    22302229 & Derin Ceylin Atalar & ceylin.atalar@ug.bilkent.edu.tr\\
+    22302289 & Ay\c{c}a Topkaya & ayca.topkaya@ug.bilkent.edu.tr\\
+    22303934 & Alper Ko\c{c}yi\u{g}it & alper.kocyigit@ug.bilkent.edu.tr\\
+    22302218 & \"Omer Turab Memi\c{s} & turab.memis@ug.bilkent.edu.tr\\
+    \end{tabular}\\
+    \vspace{0.9cm}
+
+    \textbf{Supervisor:} Prof.\ Can Alkan\\[0.2em]
+    \textbf{Innovation Expert:} Asst.\ Prof.\ G\"urkan Bebek, Case Western Reserve University\\[0.2em]
+    \textbf{Course Instructors:} H\"useyin A\c{c}acak, Mert B\i\c{c}ak\c{c}\i\\[0.2em]
+    \textbf{Project web page:} \url{https://twin-pathways.github.io/}\\
+    \vspace{0.9cm}
+    \textbf{December 18, 2026}
+    \vfill
+    \normalsize
+    This report is submitted to the Department of Computer Engineering of Bilkent University in
+    partial fulfilment of the requirements of the Senior Design Project course CS491/2.
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Introduction}
+% =====================================================================
+
+Biologists often know that two genes are linked, but not which one acts on the other, or whether
+it switches the other on or off. The answer is usually somewhere in the literature. Finding it
+means searching and reading papers one gene pair at a time, and PubMed grew by about 1.57 million
+citations in the 2023 fiscal year alone~\cite{nlmstats}.
+
+\gen{} automates this review. A researcher asks about a stimulus in chosen cell lines, about a
+disease with a list of genes, or about a graph of gene pairs. \gen{} retrieves the papers, reads
+them with models that run on our own hardware, and returns a \emph{gene regulatory network}: a
+graph whose edges show direction (which gene acts) and, where known, sign (activation or repression).
+Researchers can inspect each edge's source and any supporting sentences. The network can be
+exported to other tools, among them CRNA~\cite{crna}, the causal analysis method of our innovation
+expert's group.
+
+The Project Specification Report of November described what \gen{} should do. This report analyses
+that system in detail. Section~2 looks at how the problem is solved today. Section~3 gives the
+requirements, with their state on 17 December 2026, and models the system with scenarios, use
+cases, classes, dynamic models and the user interface. Section~4 covers the engineering factors,
+constraints, standards, risks, project plan, teamwork, ethics and learning. Biological and
+technical terms are explained in the glossary (Section~5).
+
+% =====================================================================
+\section{Current System}
+% =====================================================================
+
+No single system does what \gen{} proposes. Researchers combine manual reading with the tools in
+Table~\ref{tab:current}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{How the problem is solved today.}
+\label{tab:current}
+\begin{tabularx}{\textwidth}{@{}P{3.6cm}LL@{}}
+\toprule
+\textbf{Current solution} & \textbf{What it gives} & \textbf{What is missing for our users}\\
+\midrule
+Reading papers by hand & the most reliable answer for one pair & takes days for a few dozen genes;
+  rarely recorded so that others can check it\\
+SIGNOR~\cite{signor}, OmniPath~\cite{omnipath}, CollecTRI~\cite{collectri} & curated relations with
+  sign and direction & built once, for all contexts; cover only what curators have read\\
+STRING~\cite{string} & protein networks, with a signed regulatory network built from curated
+  databases, experiments and text mining & the whole network, not the one for a chosen stimulus and
+  cell line\\
+PubTator3~\cite{pubtator3} & genes, chemicals and relations marked in PubMed articles & a search
+  service; it does not assemble a network for a question\\
+INDRA~\cite{indra} & statements from several text readers, assembled into causal models & a
+  programming library for model builders\\
+Ingenuity Pathway Analysis~\cite{ipa} & a commercial knowledge base with causal analysis & licensed
+  and closed\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+INDRA is closest to \gen{} in aim. We compared their signs with SIGNOR, OmniPath and CollecTRI.
+These comparisons measure \emph{agreement} with databases, which can themselves contain errors.
+Establishing accuracy would require independently checked labels.
+
+\needspace{3\baselineskip}
+Each of the first three rounds (12, 48 and 82 queries) ran once. We compared gene pairs absent
+from earlier sets. In each round \gen{} produced more signs that agreed with the databases than
+INDRA (359 against 258, 512 against 311 and 423 against 240) and fewer that disagreed (35 against
+37, 59 against 88 and 57 against 73). Only in round two was the difference in disagreements
+statistically significant.
+
+How much did access to newer papers matter? In an exploratory, post hoc analysis of the same
+rounds, now development data, we used INDRA's highest PubMed identifier to approximate its January 2018
+cutoff. With this restriction, the difference in agreeing signs (\gen{} minus INDRA) fell to
+$-34$, $-21$ and $+48$. The share of signs that agreed was still higher for \gen{} by 3.2, 10.7
+and 13.0 percentage points. Only the first round's 95\% interval for this difference included zero.
+
+On a fourth, sealed round of 56 queries, both systems assigned signs to 344 links. \gen{}'s
+probabilities predicted database agreement better than INDRA's belief scores (Brier scores
+0.066 and 0.130, difference $-0.0643$, 95\% interval $-0.1001$ to $-0.0400$). We found no
+clear difference in ranking.
+
+We reused the first three rounds as development data to compare \gen{} with PubTator3 and STRING
+12.5 under a rule set in advance. \gen{} produced more agreeing signs than PubTator3 in every round. STRING's
+signs agreed with the databases more often than \gen{}'s in all three rounds (96.9\% against
+89.7\% in round two). STRING also produced more agreeing signs in two rounds.
+STRING calibrates its text-mining scores on SIGNOR, one of our reference databases. A post hoc
+analysis found that most STRING signs without curated evidence drew on imported experiments.
+Only 58 relied on text alone.
+
+To check what the cited sentences said, three language models independently read a sample
+without seeing \gen{}'s answer. Using only unanimous decisions, we estimated that the sentences
+supported \gen{}'s sign for 97.2\% and 97.7\% of signed links with sentences in rounds two and
+three, respectively. The audit excluded links without sentences. Researchers can
+inspect the supporting sentences where available in the network assembled for their question.
+
+% =====================================================================
+\section{Proposed System}
+% =====================================================================
+
+\subsection{Overview}
+
+Every query passes through one pipeline of seven stages (Figure~\ref{fig:arch}).
+
+\begin{figure}[H]
+\centering
+\hyphenpenalty=10000\exhyphenpenalty=10000
+\begin{tikzpicture}[
+    font=\scriptsize,
+    box/.style={draw, rounded corners=2pt, align=center, inner sep=3pt},
+    stage/.style={box, fill=blue!9, text width=1.7cm, minimum height=0.9cm},
+    side/.style={box, fill=orange!14, text width=3.5cm, minimum height=1.0cm},
+    sink/.style={box, fill=green!11, text width=2.6cm, minimum height=0.9cm}]
+  \foreach \col/\nm/\ttl in {0/compile/0 Compile, 1/resolve/1 Resolve, 2/retrieve/2 Retrieve,
+                             3/passages/3 Passages, 4/extract/4 Extract, 5/assemble/5 Assemble,
+                             6/serve/6 Serve}
+    \node[stage] (\nm) at (\col*2.25, 0) {\textbf{\ttl}};
+  \foreach \src/\dst in {compile/resolve, resolve/retrieve, retrieve/passages, passages/extract,
+                         extract/assemble, assemble/serve}
+    \draw[arr] (\src) -- (\dst);
+  \node[side] (lit) at (4.5, 1.9) {\textbf{Literature}\\PubTator3, Europe PMC\\(with a local cache)};
+  \node[side] (llm) at (9.0, 1.9) {\textbf{Readers}\\sentence reader, open\\language model, agents};
+  \node[side] (db)  at (12.95, 1.9) {\textbf{Reference relations}\\PubTator3's relations\\for each gene pair};
+  \draw[arr] (lit) -- (retrieve);
+  \draw[arr] (llm) -- (extract);
+  \draw[arr] (db.south) -- (assemble.north east);
+  \node[sink] (web) at (5.2, -1.9) {\textbf{Web application}\\graph and evidence};
+  \node[sink] (api) at (8.6, -1.9) {\textbf{API and command line}};
+  \node[sink] (exp) at (12.0, -1.9) {\textbf{Exports}\\incl.\ CRNA table};
+  \draw[arr] (serve.south) -- ++(0,-0.5) -| (web.north);
+  \draw[arr] (serve.south) -- ++(0,-0.5) -| (api.north);
+  \draw[arr] (serve.south) -- ++(0,-0.5) -| (exp.north);
+\end{tikzpicture}
+\caption{The \gen{} pipeline and the components it draws on.}
+\label{fig:arch}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{0 Compile} turns any input into one query specification.
+  \item \textbf{1 Resolve} replaces gene aliases by official HGNC symbols~\cite{hgnc}.
+  \item \textbf{2 Retrieve} finds papers through PubTator3 and Europe PMC~\cite{europepmc} and keeps
+    them in a local cache.
+  \item \textbf{3 Passages} keeps the sentences that name two entities of the question. Since 15
+    December, the \code{fast} strategy also reads, for a pair without a confident signed reading,
+    sentences from our own index of PubMed abstracts, in which genes are found by their HGNC names
+    rather than by PubTator3. It does so only where the index is installed.
+  \item \textbf{4 Extract} turns sentences into \emph{claims} (source, target, relation, evidence).
+    How it does so is called a \emph{strategy}. \code{fast}, the default for gene lists, uses a
+    BiomedBERT~\cite{biomedbert} classifier that we fine-tuned on the RegulaTome
+    corpus~\cite{regulatome}, and a local language model for the pairs the classifier is unsure of.
+    Two checks question the language model's signs: each question is asked again with the genes'
+    labels swapped, and a second 4-billion-parameter model, trained on the curated databases'
+    signs, is asked once more. A sign that does not stand is dropped, and the link is shown as
+    \emph{regulates}. \code{deep}, the default for topics, is a set of LangGraph~\cite{langgraph}
+    agents.
+  \item \textbf{5 Assemble} merges the claims into one network per context (a disease or a cell
+    line) and marks conflicts. A gene list may name up to eight cell lines; each gets a network in
+    which every paper is weighted by how close its cell line is to the one asked for.
+  \item \textbf{6 Serve} delivers the result through the web application, the API, the command line
+    and file exports.
+\end{itemize}
+
+Each signed edge of the \code{fast} strategy carries a \emph{tier} that says how far to trust its
+sign (Table~\ref{tab:tiers}). On the third round of new queries, run once, confirmed and probable
+edges agreed with the curated databases 92.5\% of the time (95\% interval 89.2\% to 95.5\%), and
+one-paper edges 82.0\%.
+
+\begin{table}[H]
+\centering
+\small
+\caption{The nine tiers of the \code{fast} strategy's edges.}
+\label{tab:tiers}
+\begin{tabularx}{\textwidth}{@{}lL@{}}
+\toprule
+\textbf{Tier} & \textbf{When an edge gets it}\\
+\midrule
+confirmed & the sign \gen{} read is the one PubTator3's relations for the pair clearly favour\\
+probable & the sign was read in two or more papers, and PubTator3's relations favour neither sign\\
+one-paper & as probable, but all sentences come from one paper\\
+no-sentence & the link was read without a sign, and the sign comes from PubTator3's relations for the pair\\
+phospho-only & a probable or one-paper sign that rests only on a phosphorylation statement\\
+reverse-only & the sign comes from PubTator3's relations for the pair the other way round\\
+context-dependent & both signs are reported, without a clear lean\\
+disputed & PubTator3's relations clearly favour the other sign; the sign is withheld, and the link
+  is shown as \emph{regulates} with the sign as a note\\
+unsigned & a direction or a binding with no stated sign\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The system runs as five containers on one machine (Figure~\ref{fig:deploy}). Queries run as
+background jobs, so the interface stays responsive while papers are read. The default worker has no
+machine-learning libraries, so on the machine with the GPU a GPU worker, built from the same code,
+replaces it and runs the \code{fast} strategy.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    c/.style={draw, rounded corners=2pt, fill=blue!9, align=center, minimum height=1.0cm, text width=2.4cm},
+    e/.style={draw, rounded corners=2pt, fill=orange!14, align=center, minimum height=0.9cm, text width=2.5cm}]
+  \node[e] (br) at (-0.2,0) {\textbf{Browser}\\React application};
+  \node[c] (fe) at (3.6,0) {\textbf{frontend}\\nginx};
+  \node[c] (api) at (7.1,0) {\textbf{api}\\FastAPI};
+  \node[c] (pg) at (7.1,-2.0) {\textbf{postgres}\\PostgreSQL};
+  \node[c] (rd) at (10.6,0) {\textbf{redis}\\queue and results};
+  \node[c] (wk) at (10.6,-2.0) {\textbf{worker}\\Celery, pipeline};
+  \node[e] (lit) at (14.8,-1.1) {PubTator3,\\Europe PMC};
+  \node[e] (llm) at (14.8,-2.6) {Model server\\(Ollama or vLLM)};
+  \draw[arr] (br) -- (fe);
+  \draw[arr] (fe) -- (api);
+  \draw[arr] (api) -- (rd);
+  \draw[arr] (api) -- (pg);
+  \draw[arr,<->,>={Stealth[length=1.8mm]}] (rd) -- (wk);
+  \draw[arr] (wk.east) -- (lit.west);
+  \draw[arr] (wk.east) -- (llm.west);
+  \begin{scope}[on background layer]
+    \node[draw, dashed, rounded corners=3pt, fit=(fe)(api)(pg)(rd)(wk), inner sep=7pt,
+      label={[font=\scriptsize]above:Docker Compose, one machine}] {};
+  \end{scope}
+\end{tikzpicture}}
+\caption{Deployment. The database tables exist, but job state and results are still kept in Redis.}
+\label{fig:deploy}
+\end{figure}
+
+\Needspace{16\baselineskip}
+\subsection{Functional Requirements}\label{sec:fr}
+
+The numbers are those of the Project Specification Report. FR-37 to FR-39 are new. The last column
+is the state on 17 December 2026: \textbf{B} built, \textbf{P} partly built, \textbf{N} planned.
+
+{\small
+\begin{longtable}{@{}p{1.2cm}P{12.6cm}c@{}}
+\caption{Functional requirements.}\label{tab:fr}\\
+\toprule
+\textbf{ID} & \textbf{The system shall \dots} & \textbf{State}\\
+\midrule
+\endfirsthead
+\caption[]{Functional requirements (continued).}\\
+\toprule
+\textbf{ID} & \textbf{The system shall \dots} & \textbf{State}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+\multicolumn{3}{@{}l}{\textbf{Query input}}\\
+FR-1 & accept a topic query: a stimulus, one or more cell lines and the pathways of interest. & B\\
+FR-2 & accept a disease with 50 to 150 genes as a CSV or JSON file. & B\\
+FR-3 & accept a candidate graph as a CSV, JSON or GraphML file. & B\\
+FR-4 & turn a question in plain language into a query that the user confirms before it runs. & B\\
+FR-5 & reject malformed or oversized input with a message that names the cause. & B\\
+FR-6 & replace gene aliases by official HGNC symbols, and report unknown and ambiguous names. & B\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textbf{Retrieval and reading}}\\
+FR-7 & retrieve papers from PubTator3 and Europe PMC, by search and for each gene pair of the
+  query, and keep them in a local cache. & B\\
+FR-8 & keep its requests to the literature services within their rate limits. & B\\
+FR-9 & select the sentences that name two entities of the question. & B\\
+FR-10 & extract signed, directed claims with their evidence type and cell line. & B\\
+FR-11 & accept a claim only if its cited sentences exist, come from one passage and name both entities. & B\\
+FR-12 & read every sentence with a fine-tuned sentence classifier, the main reader of the
+  \code{fast} strategy. & B\\
+FR-13 & read the papers of a listed topic ahead of time and store the checked claims. & P\\
+FR-32 & read, on request, the PMC full texts of papers that PubTator3 holds only as abstracts. & B\\
+FR-33 & offer a document reader that proposes pairs from a whole abstract, for the language model
+  to decide (wide mode). & B\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textbf{Networks}}\\
+FR-14 & build one network per cell line. & B\\
+FR-15 & mark an edge as a conflict when its papers disagree about the sign. & B\\
+FR-16 & list the links whose sign differs between cell lines. & B\\
+FR-17 & keep both directions of a feedback loop as separate edges. & B\\
+FR-18 & list statements that a relation has no effect as counter-evidence. & B\\
+FR-34 & give every edge of the \code{fast} strategy a tier (Table~\ref{tab:tiers}). & B\\
+FR-35 & indicate whether available sentences for a \code{fast} edge describe the target's amount or its activity. & B\\
+FR-36 & load SIGNOR, OmniPath, CollecTRI and STRING as prior relations with HGNC names, and answer
+  pairs without papers from them. & P\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textbf{User interface and API}}\\
+FR-19 & show the network as a 3D graph, a 2D graph and a table, with filters (current application on \code{main}). & B\\
+FR-20 & show each edge's source, available sentences and PubMed links. Flag signs from PubTator3 without a supporting sentence. & B\\
+FR-21 & show the current pipeline stage while a query runs. & B\\
+FR-22 & let the user accept or reject an edge after reading its evidence. & P\\
+FR-23 & offer a web API to submit a query, follow its progress and fetch the result. & P\\
+FR-24 & offer a command line that runs any query through the pipeline. & B\\
+FR-25 & let the user delete a submitted job and its result. & P\\
+FR-37 & show which checks on the language model's answer kept or dropped a sign in \code{fast}. & B\\
+FR-38 & say, when a query fails, which part failed (a literature service, the language model, the
+  extraction strategy, or an internal error), without internal details. & B\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textbf{Export}}\\
+FR-26 & export a network as a CRNA knowledge base. & B\\
+FR-27 & export a network as GraphML and CX. & B\\
+\addlinespace
+\multicolumn{3}{@{}l}{\textbf{Evaluation and records}}\\
+FR-28 & compare a network with SIGNOR, OmniPath and CollecTRI. & B\\
+FR-29 & score a result against gold relations, with coverage and precision together and next to a baseline. & B\\
+FR-30 & record the stage times, model calls and model versions of every run. & B\\
+FR-31 & measure how much two runs of the same query differ. & B\\
+FR-39 & write, for any run, an offline report with every table behind it, which traces each missed
+  link to the pipeline stage that lost it. & B\\
+\end{longtable}}
+
+Of the 39 requirements, 34 are built and 5 partly built. The partly built ones lack the following:
+\begin{itemize}
+  \item FR-13: stored claims for topic queries. Gene-list queries are read ahead of time by a script,
+    but the script does not yet ask the checks' questions.
+  \item FR-22 and FR-25: both are built in the new web application (Section~\ref{sec:ui}), which is not
+    yet merged into the main branch; its merge is planned for 24 December, after the CS491 demonstration.
+    Verdicts on edges are kept in the user's browser.
+  \item FR-23: candidate graphs through the web API (the command line accepts them), and job records
+    in the database.
+  \item FR-36: answering from the loaded databases. The \code{prior} strategy is not built, so the
+    databases serve only for scoring.
+\end{itemize}
+
+\Needspace{14\baselineskip}
+\subsection{Non-functional Requirements}
+
+{\small
+\renewcommand{\arraystretch}{1.17}
+\begin{longtable}{@{}p{1.5cm}P{13.6cm}@{}}
+\caption{Non-functional requirements.}\label{tab:nfr}\\
+\toprule
+\textbf{ID} & \textbf{Requirement}\\
+\midrule
+\endfirsthead
+\caption[]{Non-functional requirements (continued).}\\
+\toprule
+\textbf{ID} & \textbf{Requirement}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+\multicolumn{2}{@{}l}{\textbf{Usability}}\\
+NFR-1 & A researcher shall be able to ask a question and see a network without programming. Goal:
+  four of five first-time users finish a first query within five minutes, to be checked in CS492 with
+  at least five researchers from outside the team.\\
+NFR-2 & The evidence of any edge shall be reachable from the graph in at most two actions.\\
+NFR-3 & Error messages shall name their cause, for example ``got 12 unique genes, expected 50--150''.\\
+NFR-4 & The sign of an edge shall not be shown by colour alone: activation is drawn with an
+  arrowhead and repression with a bar.\\
+\addlinespace
+\multicolumn{2}{@{}l}{\textbf{Reliability}}\\
+NFR-5 & A failed call to a literature service or a model shall not fail the whole query. Checked by
+  40 failure-injection tests (dropped connections, rate limits, malformed replies), which found four
+  gaps; all four are fixed.\\
+NFR-6 & Agents that reach their time limit shall return what they have found.\\
+NFR-7 & Each edge read from a paper shall cite a sentence naming both entities. The system shall
+  identify any sign supplied by PubTator3 without a sentence of its own.\\
+NFR-8 & A doubtful sign shall be flagged by its tier, not silently deleted.\\
+NFR-9 & Cached files shall be written whole or not at all, so that a damaged file is never read.\\
+\addlinespace
+\multicolumn{2}{@{}l}{\textbf{Performance}}\\
+NFR-10 & A prepared gene-list query shall finish within 30 seconds. On 23 November, before the
+  checks, the slowest example took 26.8 seconds. On 8 December the cached estradiol query with
+  checks took 33.7 seconds, exceeding the target. Both timings cover the extraction command
+  alone.\\
+NFR-11 & An unprepared query shall show progress. With the reader cache active and the language
+  model's answer cache disabled, the six example queries averaged 17.0 minutes with checks and
+  8.2 without them.\\
+NFR-12 & The system shall process 1,000 ambiguous edges in under 15 minutes. On 8 December the
+  six examples took 0.4 minutes per 1,000 with cached language model answers (5,491 in 2.0 minutes).
+  Disabling that cache raised the time to 16.1 minutes per 1,000, missing the target. Both runs
+  kept the reader cache active.\\
+\addlinespace
+\multicolumn{2}{@{}l}{\textbf{Supportability}}\\
+NFR-13 & Each pipeline stage shall be an interface with replaceable implementations.\\
+NFR-14 & Every change shall pass continuous integration (style, types, tests, build).\\
+NFR-15 & All settings shall be environment variables; changing the model server shall need no code
+  change.\\
+\addlinespace
+\multicolumn{2}{@{}l}{\textbf{Scalability}}\\
+NFR-16 & Queries shall run as background jobs, so that several users can submit at the same time.\\
+NFR-17 & Fetched papers and model answers shall be cached and reused between queries.\\
+\addlinespace
+\multicolumn{2}{@{}l}{\textbf{Security, privacy and portability}}\\
+NFR-18 & Requests over 256\,KiB and input files over 1\,MB shall be refused, as shall GraphML files
+  that declare XML entities.\\
+NFR-19 & Secrets shall stay out of the repository, and only the worker shall receive the model key.\\
+NFR-20 & With a local model server, no query shall be sent to a model provider.\\
+NFR-21 & The whole system shall start with one command on one machine with Docker.\\
+\end{longtable}}
+
+\needspace{6\baselineskip}
+\subsection{Pseudo Requirements}
+
+Pseudo requirements restrict how the system is built rather than what it does.
+
+\begin{enumerate}
+  \item The backend is written in Python with FastAPI, Pydantic, Celery and Redis, and the web
+    application in TypeScript with React.
+  \item Language models are open-weight and run on our own or free hardware. All calls go through one
+    OpenAI-compatible client, so that the server (Ollama~\cite{ollama}, vLLM~\cite{vllm}) is a setting.
+  \item The sentence reader and the language model must fit together on a GPU with 8\,GB of memory.
+  \item Topic queries use the fields \code{topic}, \code{cell\_lines} and \code{key\_pathways}
+    specified by our innovation expert.
+  \item Networks must be exportable in the format CRNA reads: \code{source\_name},
+    \code{target\_name}, \code{sign}, \code{weight}.
+  \item CRNA stays a separate tool that exchanges only files with \gen{}, because part of its source
+    has a research-only licence.
+  \item Source code and documents are kept on GitHub, and changes go through pull requests.
+\end{enumerate}
+
+\needspace{6\baselineskip}
+\subsection{System Models}
+
+The models use UML 2.5.1~\cite{uml} and follow the object-oriented analysis of Bruegge and
+Dutoit~\cite{bruegge}. They describe the system as it is built, and planned parts are marked.
+
+\subsubsection{Scenarios}
+
+\newcommand{\scen}[4]{\needspace{6\baselineskip}\textbf{#1}\\\emph{Actor:} #2\\#3\\\emph{Requirements:} #4\par}
+
+\scen{Scenario 1: A stimulus in two cell lines.}{an experimental biologist}{A biologist plans an
+experiment with estradiol on breast cancer cells and types ``How does estradiol affect the PI3K/AKT
+and MAPK/ERK pathways in MCF-7 and T47D cells?''. \gen{} shows the question back as a
+structured query: the stimulus, two cell lines and two pathways. The biologist confirms it. While the
+agents read, the page shows the current stage. The result has one network per cell line, and a box
+lists the links whose sign differs between the two. The biologist clicks the edge from estradiol to
+AKT1 and reads the sentences behind it.}{FR-1, FR-4, FR-14, FR-16, FR-19 to FR-21}
+
+\scen{Scenario 2: A gene list from a study.}{a computational biologist}{A study of breast cancer gave
+50 genes. The computational biologist pastes them, names the disease and adds the cell lines A549 and MCF-7.
+One name is an old symbol: \gen{} replaces it and says so. The query reuses the readings and model
+answers prepared earlier. The user hides all tiers except \emph{confirmed} and \emph{probable},
+and keeps only the signs that are backed best.}{FR-2, FR-6, FR-12, FR-13, FR-34}
+
+\scen{Scenario 3: Evidence that disagrees.}{an experimental biologist}{In the same network, the edge
+from TP53 to MDM2 is marked \emph{disputed}: the sentences \gen{} read say that TP53 activates MDM2,
+but PubTator3's relations for the pair lean the other way. The edge is therefore shown as
+\emph{regulates}, with the sign as a note. The user reads the sentences and decides which
+reading to trust.}{FR-15, FR-20, FR-34}
+
+\scen{Scenario 4: From literature to expression data.}{a computational biologist}{The user
+downloads the network as a CRNA knowledge base. In R, outside \gen{}, they run CRNA with it and
+their own expression data, to infer which regulators explain the changes they measured.}{FR-26}
+
+\scen{Scenario 5: Checking a candidate graph.}{a computational biologist}{A statistical method gave
+a list of gene pairs without directions. The user passes the list to the command line as a CSV file
+and gets the pairs back, directed and signed where the literature allows it. Today this uses the keyword
+baseline; reading candidate graphs with the better strategies is planned. Pairs without usable evidence
+are counted as undecided.}{FR-3, FR-24}
+
+\scen{Scenario 6: A query that cannot run.}{an experimental biologist}{The user pastes 12 genes. The
+form refuses them and says how many genes it expects. After the list is corrected, one
+paper cannot be fetched from the literature service. The paper is skipped, and the query
+finishes.}{FR-5, NFR-3, NFR-5}
+
+\scen{Scenario 7: Preparing a demonstration.}{an administrator}{The administrator checks the model
+server and runs the preparation script. They then run the example through the application once
+to cache the extra sign checks and time a repeat against the 30-second target.}{FR-13, NFR-10, NFR-15}
+
+\needspace{6\baselineskip}
+\subsubsection{Use-Case Model}
+
+Figure~\ref{fig:usecase} shows the use cases. The \emph{researcher} stands for both kinds of
+biologist in the scenarios. The \emph{administrator} installs the system and prepares queries. The
+literature services and the model server are external systems.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+    uc/.style={draw, ellipse, fill=blue!6, align=center, inner sep=1pt, minimum width=3.3cm, minimum height=0.95cm},
+    plan/.style={uc, dashed, fill=white},
+    ext/.style={-{Stealth[length=1.6mm]}, dashed}]
+  \newcommand{\actor}[4]{\begin{scope}[shift={(#1,#2)}]
+    \draw (0,0.75) circle (0.17); \draw (0,0.58) -- (0,0.1); \draw (-0.28,0.42) -- (0.28,0.42);
+    \draw (0,0.1) -- (-0.22,-0.28); \draw (0,0.1) -- (0.22,-0.28);
+    \node[align=center] (#3) at (0,-0.62) {#4}; \coordinate (#3r) at (0.38,0.3); \coordinate (#3l) at (-0.38,0.3);
+    \end{scope}}
+  \node[uc] (u1) at (0,0) {UC1 Submit a query};
+  \node[uc] (u3) at (0,-1.5) {UC3 Follow progress};
+  \node[uc] (u4) at (0,-3.0) {UC4 Explore a network};
+  \node[uc] (u7) at (0,-4.5) {UC7 Export a network};
+  \node[plan] (u9) at (0,-6.0) {UC9 Delete a result};
+  \node[uc] (u10) at (0,-7.5) {UC10 Prepare queries};
+  \node[uc] (u11) at (0,-9.0) {UC11 Check the\\model server};
+  \node[uc] (u2) at (5.6,0) {UC2 Ask in plain\\language};
+  \node[uc] (u5) at (5.6,-1.7) {UC5 Read an edge's\\evidence};
+  \node[uc] (u6) at (5.6,-3.0) {UC6 Compare cell lines};
+  \node[plan] (u8) at (5.6,-4.3) {UC8 Accept or reject\\an edge};
+  \draw[ext] (u2) -- node[above]{\guillemotleft extend\guillemotright} (u1);
+  \draw[ext] (u5) -- node[above, sloped]{\guillemotleft extend\guillemotright} (u4);
+  \draw[ext] (u6) -- node[above]{\guillemotleft extend\guillemotright} (u4);
+  \draw[ext] (u8) -- node[below, sloped]{\guillemotleft extend\guillemotright} (u4);
+  \actor{-4.4}{-3.1}{res}{Researcher}
+  \actor{-4.4}{-8.3}{adm}{Administrator}
+  \actor{9.7}{0.9}{lit}{Literature\\services}
+  \actor{9.7}{-1.7}{llm}{Model\\server}
+  \foreach \u in {u1,u3,u4,u7,u9} \draw (resr) -- (\u.west);
+  \foreach \u in {u10,u11} \draw (admr) -- (\u.west);
+  \draw (u1.north east) -- (litl);
+  \draw (u2.east) -- (llml);
+  \begin{scope}[on background layer]
+    \draw[rounded corners=3pt, fill=black!2] (-2.6,1.05) rectangle (8.3,-9.75);
+    \node[anchor=north east] at (8.2,-9.25) {\textbf{\gen{}}};
+  \end{scope}
+\end{tikzpicture}
+\caption{Use-case diagram. Dashed use cases are built only in the new web application, which
+is not yet merged (Section~\ref{sec:ui}). UC1 and UC10 use both external systems and UC11 the model
+server; the diagram draws one line to each.}
+\label{fig:usecase}
+\end{figure}
+
+\newcommand{\ucase}[8]{%
+\needspace{12\baselineskip}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}P{2.6cm}L@{}}
+\toprule
+\multicolumn{2}{@{}l}{\textbf{#1}}\\
+\midrule
+Actor & #2\\
+Entry condition & #3\\
+Main flow & #4\\
+Alternative flows & #5\\
+Exit condition & #6\\
+Quality & #7\\
+Requirements & #8\\
+\bottomrule
+\end{tabularx}\end{center}}
+
+\ucase{UC1 Submit a query}{Researcher}{The application on \code{main} is open and the API is reachable.}
+{1.~The researcher chooses a topic or a disease with genes. 2.~They fill in the form. 3.~The form
+checks the input. 4.~The researcher presses \emph{Ask}. 5.~\gen{} queues the job and shows its progress
+(UC3). 6.~The network appears (UC4).}
+{3a.~The input is malformed: the form names the cause. 4a.~The job queue is down: the API answers that
+it is unavailable, and nothing is queued. 5a.~The job fails: \gen{} names the part that failed (a
+literature service, the language model, the extraction strategy, or an internal error).}
+{The result is stored for seven days, and the query is listed in the sidebar.}
+{Submitting returns at once; the work runs in the background (NFR-16).}{FR-1 to FR-6, FR-23, FR-38}
+
+\ucase{UC2 Ask in plain language}{Researcher, model server}{The topic form on \code{main} is open and a language model is configured.}
+{1.~The researcher types a question. 2.~The model turns it into a structured query. 3.~\gen{} checks the
+query against PubTator3 and marks what the model suggested. 4.~The researcher corrects and confirms it.
+5.~UC1 continues.}
+{2a.~The question cannot be read: the form says why. 2b.~Reading takes too long: the form says so.
+3a.~A cell line is from mouse or rat: it is flagged.}
+{The query form is filled in. Nothing runs before the researcher confirms.}
+{The model never starts a query on its own.}{FR-4}
+
+\ucase{UC5 Read an edge's evidence}{Researcher}{A network is shown (UC4).}
+{1.~The researcher clicks an edge. 2.~A panel shows its relation, source and available confidence,
+tier and sentence evidence. 3.~The researcher follows a paper link to PubMed if available.}
+{2a.~The sign comes from PubTator3's relations and has no sentence of its own: the panel says so.
+2b.~Papers disagree: the edge is marked as a conflict.}
+{The researcher has seen where the edge comes from.}
+{At most two actions from the graph (NFR-2).}{FR-15, FR-18, FR-20, FR-34, FR-35, FR-37}
+
+\ucase{UC7 Export a network}{Researcher}{A query has finished.}
+{1.~The researcher chooses the network of one context. 2.~They choose GraphML, Cytoscape CX2, JSON or
+the CRNA table. 3.~The browser downloads the file.}
+{3a.~The result has expired: the query must be asked again.}
+{The file can be opened in the other tool.}{Open formats only.}{FR-26, FR-27}
+
+\ucase{UC8 Accept or reject an edge}{Researcher}{The edge panel is open in the new application (UC5).}
+{1.~The researcher reviews the evidence. 2.~They press \emph{Keep} or \emph{Reject}. 3.~The panel
+shows the verdict, and the browser stores it. 4.~Later, the researcher downloads all verdicts of the run
+as a CSV file (context, source, target, verdict).}
+{2a.~The researcher presses the same button again: the verdict is undone.}
+{The verdict is kept with the run and can be exported.}
+{A verdict never changes the network itself; it records the researcher's judgement beside it.}{FR-22}
+
+\ucase{UC9 Delete a result}{Researcher}{The new application lists the query in its live history.}
+{1.~The researcher presses \emph{Forget} on a past query. 2.~\gen{} deletes the job and its result
+on the server. 3.~The query leaves the list.}
+{2a.~The job is still running: it cannot be stopped, so it is kept, and the list gives the server's
+reason. 2b.~The job is still queued: it is cancelled and deleted.}
+{Neither the browser nor the server keeps the result.}
+{The browser waits for the server's answer, so a result never stays on the server unseen.}{FR-25}
+
+\ucase{UC10 Prepare queries}{Administrator, literature services, model server}{The system is installed, and the model server is running.}
+{1.~The administrator lists the queries. 2.~The script fetches and reads the papers. 3.~The
+administrator runs each query in the application to cache the sign checks.}
+{2a.~A paper is refused by the service: it is skipped.}
+{A later run of the same query reuses the cache.}{The target for a repeat is 30 seconds (NFR-10).}{FR-7, FR-13}
+
+\needspace{6\baselineskip}
+\subsubsection{Object and Class Model}
+
+The classes fall into three groups: the query, the result, and the pipeline that turns one into the
+other. Figures~\ref{fig:clsquery} to~\ref{fig:clspipe} show their main attributes, with the names used in
+the code.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[cls, text width=4.0cm] (spec) at (0,0) {\textbf{QuerySpec}\nodepart{two}kind: genes $|$ graph $|$ topic\\name: string\\genes: string [*]\\questions: string [*]};
+  \node[cls, text width=3.7cm] (ctx) at (-5.4,1.9) {\textbf{Context}\nodepart{two}kind: disease $|$ cell\_line\\name: string};
+  \node[cls, text width=3.7cm] (cand) at (-5.4,-1.7) {\textbf{CandidatePair}\nodepart{two}gene\_a: string\\gene\_b: string};
+  \node[cls, text width=3.9cm] (top) at (5.6,1.9) {\textbf{TopicSpec}\nodepart{two}topic: string\\topic\_id: string [0..1]\\cell\_lines: string [*]\\key\_pathways: string [*]};
+  \node[cls, text width=3.9cm] (rep) at (5.6,-1.9) {\textbf{GeneReport}\nodepart{two}unknown: string [*]\\ambiguous: name $\to$ symbols\\merged: name $\to$ symbol\\renamed: name $\to$ symbol};
+  \draw[comp] (spec.160) -- node[mult, pos=0.6, above]{0..*} (ctx.east);
+  \draw[comp] (spec.200) -- node[mult, pos=0.6, below]{0..*} (cand.east);
+  \draw[comp] (spec.20) -- node[mult, pos=0.6, above]{0..1} (top.west);
+  \draw[comp] (spec.340) -- node[mult, pos=0.6, below]{0..1} (rep.west);
+\end{tikzpicture}
+\caption{Class diagram of a query. Every kind of input becomes one \code{QuerySpec}, so the later stages are
+the same for all of them.}
+\label{fig:clsquery}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+  \node[cls, text width=3.3cm] (run) at (0,0) {\textbf{RunResult}\nodepart{two}query: QuerySummary\\strategy: string};
+  \node[cls, text width=3.3cm] (tel) at (0,-3.3) {\textbf{Telemetry}\nodepart{two}stages: name $\to$ seconds\\counts: name $\to$ int\\total\_seconds: float};
+  \node[cls, text width=3.3cm] (node) at (0,-6.9) {\textbf{NodeInfo}\nodepart{two}id: string [0..1]\\kind: string [0..1]\\alias: string [0..1]};
+  \node[cls, text width=3.2cm] (cg) at (5.6,0) {\textbf{ContextGraph}\nodepart{two}context: string\\nodes: string [*]\\undecided: int};
+  \node[cls, text width=3.2cm] (no) at (5.6,-3.3) {\textbf{NoEffect}\nodepart{two}source: string\\target: string};
+  \node[cls, text width=3.2cm] (ev) at (5.6,-6.9) {\textbf{EvidenceItem}\nodepart{two}source\_db: string\\reference\_id: string\\snippet: string\\score: float\\sentences: string [*]};
+  \node[cls, text width=3.9cm] (ge) at (11.7,0) {\textbf{GraphEdge}\nodepart{two}source: string\\target: string\\relation: Relation\\direction\_confidence: float\\conflict: bool};
+  \node[cls, text width=3.9cm] (ep) at (11.7,-3.9) {\textbf{EdgeProvenance}\nodepart{two}tier: string [0..1]\\disputed\_sign: Relation [0..1]\\decided\_by: string [0..1]\\mode: string [0..1]};
+  \node[cls, text width=3.9cm] (ck) at (11.7,-7.6) {\textbf{CheckRecord}\nodepart{two}check: swap $|$ model\\first: string\\said: string [0..1]\\kept: bool};
+  \draw[comp] (run) -- node[mult, pos=0.85, above]{0..*} (cg);
+  \draw[comp] (run) -- node[mult, pos=0.85, right]{1} (tel);
+  \draw[comp] (run.west) -- ++(-0.5,0) |- node[mult, pos=0.55, left]{0..*} (node.west);
+  \draw[comp] (cg) -- node[mult, pos=0.85, above]{0..*} (ge);
+  \draw[comp] (cg) -- node[mult, pos=0.85, right]{0..*} (no);
+  \draw[comp] (no) -- node[mult, pos=0.85, right]{1..*} (ev);
+  \draw[comp] (ge.200) -- ++(-0.8,0) |- node[mult, pos=0.78, above]{0..*} (ev.east);
+  \draw[inh] (ge) -- (ep);
+  \draw[comp] (ep) -- node[mult, pos=0.85, right]{0..*} (ck);
+\end{tikzpicture}}
+\caption{Class diagram of a result. \code{Relation} is one of activates, represses, regulates, binds and
+insufficient\_evidence.}
+\label{fig:clsresult}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[cls, text width=3.8cm] (spine) at (6.4,3.1) {\textbf{Spine}\nodepart{two}run(QuerySpec): RunResult};
+  \foreach \i/\n/\t/\m in {0/res/Resolver/resolve(),1/ret/Retriever/retrieve(),2/sto/PassageStore/{add(), all()},3/ext/Extractor/extract(),4/ass/Assembler/assemble()}
+    \node[itf, text width=2.55cm] (\n) at (\i*3.2,0.6) {\guillemotleft interface\guillemotright\\\textbf{\t}\\\m};
+  \foreach \n in {res,ret,sto,ext,ass}
+    \draw[comp] (spine.south) -- ++(0,-0.45) -| (\n.north);
+  \node[impl, text width=2.75cm] (i1) at (0,-1.6) {HgncResolver};
+  \node[impl, text width=2.75cm] (i2) at (3.2,-1.6) {EuropePmcRetriever\\NoRetriever};
+  \node[impl, text width=2.75cm] (i3) at (6.4,-1.6) {InMemoryStore};
+  \node[impl, text width=2.75cm] (i4) at (9.6,-1.6) {FastExtractor\\AgentExtractor\\LexiconExtractor};
+  \node[impl, text width=2.75cm] (i5) at (12.8,-1.6) {GraphAssembler};
+  \foreach \a/\b in {i1/res,i2/ret,i3/sto,i4/ext,i5/ass} \draw[real] (\a) -- (\b);
+  \node[cls, text width=2.9cm] (pas) at (4.8,-4.4) {\textbf{Passage}\nodepart{two}pmid: string\\text: string\\sentence\_no: int};
+  \node[cls, text width=3.8cm] (clm) at (9.8,-4.6) {\textbf{Claim}\nodepart{two}source, target: string\\relation: ClaimRelation\\confidence: float\\evidence: EvidenceItem [*]};
+  \draw[ret] (i4.south) -- node[mult, right]{creates} (clm.north -| i4.south);
+  \draw[ret] (i2.south) -- node[mult, left]{creates} (pas.north west);
+  \draw[ret] (i4.south west) -- node[mult, above left]{reads} (pas.north east);
+\end{tikzpicture}
+\caption{Class diagram of the pipeline. Each stage is an interface. A box below an interface lists the main
+classes that implement it: FastExtractor is the strategy \code{fast}, AgentExtractor \code{deep}, and
+LexiconExtractor the keyword baseline. \code{Claim} inherits from \code{EdgeProvenance}, like
+\code{GraphEdge}. The Fast- and AgentExtractor fetch their own passages.}
+\label{fig:clspipe}
+\end{figure}
+
+\needspace{6\baselineskip}
+\subsubsection{Dynamic Models}
+
+\paragraph{A query from start to end.} Figure~\ref{fig:seq} shows the messages when a researcher asks about a
+gene list. The application on \code{main} asks for the job's status every second while the worker runs
+the pipeline.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize, y=0.58cm]
+  \foreach \x/\n/\t in {0/R/Researcher,2.9/W/Web\\application,5.9/A/API,8.6/Q/Redis,11.4/K/Worker,14.6/S/Literature and\\model services} {
+    \node[draw, fill=blue!6, align=center, minimum height=0.8cm, minimum width=1.7cm] (\n) at (\x,0) {\t};
+    \draw[dashed, black!50] (\x,-0.75) -- (\x,-21.4);
+  }
+  \newcommand{\msg}[4]{\draw[arr] (#1,#3) -- node[above, inner sep=1.2pt]{#4} (#2,#3);}
+  \newcommand{\rep}[4]{\draw[ret] (#1,#3) -- node[above, inner sep=1.2pt]{#4} (#2,#3);}
+  \msg{0}{2.9}{-1.8}{genes, Ask}
+  \msg{2.9}{5.9}{-2.7}{POST submit}
+  \msg{5.9}{8.6}{-3.6}{queue the job}
+  \rep{5.9}{2.9}{-4.5}{202, job id}
+  \msg{11.4}{8.6}{-5.4}{take the job}
+  \draw[arr] (11.4,-6.1) -- ++(0.7,0) -- ++(0,-0.7) -- (11.4,-6.8);
+  \node[right, align=left] at (12.1,-6.45) {compile, resolve};
+  \msg{11.4}{14.6}{-8.0}{papers of each pair}
+  \rep{14.6}{11.4}{-8.9}{papers}
+  \draw[arr] (11.4,-9.5) -- ++(0.7,0) -- ++(0,-0.7) -- (11.4,-10.2);
+  \node[right, align=left] at (12.1,-9.85) {read sentences};
+  \msg{11.4}{14.6}{-11.4}{unsure pairs}
+  \rep{14.6}{11.4}{-12.3}{answers}
+  \msg{11.4}{8.6}{-9.0}{current stage}
+  \msg{2.9}{5.9}{-8.3}{GET status}
+  \msg{5.9}{8.6}{-9.2}{read state}
+  \rep{5.9}{2.9}{-10.1}{running, stage}
+  \rep{2.9}{0}{-11.0}{show the stage}
+  \draw[black!60] (-0.75,-6.7) rectangle (8.8,-11.6);
+  \node[anchor=north west, draw=black!60, fill=white, inner sep=2pt] at (-0.75,-6.7) {loop: every second, until done};
+  \draw[arr] (11.4,-12.9) -- ++(0.7,0) -- ++(0,-0.7) -- (11.4,-13.6);
+  \node[right, align=left] at (12.1,-13.25) {tiers, assemble};
+  \msg{11.4}{8.6}{-14.5}{store the result}
+  \msg{2.9}{5.9}{-15.4}{GET results}
+  \msg{5.9}{8.6}{-16.3}{read the result}
+  \rep{5.9}{2.9}{-17.2}{RunResult (JSON)}
+  \rep{2.9}{0}{-18.1}{network}
+  \msg{0}{2.9}{-19.4}{click an edge}
+  \rep{2.9}{0}{-20.4}{sentences}
+\end{tikzpicture}}
+\caption{Sequence diagram of a gene-list query. Cached papers and answers are not fetched again.}
+\label{fig:seq}
+\end{figure}
+
+\paragraph{How an edge gets its sign.} Figure~\ref{fig:act} shows the decisions the \code{fast} strategy takes
+for one gene pair. Cheap steps come first, and the language model sees only the pairs
+that the reader could not settle.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+    a/.style={draw, rounded corners=5pt, fill=blue!6, align=center, inner sep=4pt, text width=3.8cm},
+    d/.style={draw, diamond, aspect=2.4, fill=orange!10, align=center, inner sep=0.5pt}]
+  \node[circle, fill=black, inner sep=2.5pt] (s) at (0,0.95) {};
+  \node[a] (read) at (0,0) {The reader reads every sentence that names both genes};
+  \node[d] (conf) at (0,-2.0) {confident?\\($\geq 0.70$)};
+  \node[a, text width=3.4cm] (llm) at (5.4,-2.0) {The language model decides; a check asks again and can drop the sign};
+  \node[d] (link) at (10.6,-2.0) {a link?};
+  \node[a, text width=2.2cm] (none) at (10.6,0.1) {Undecided pair: counted, not drawn};
+  \node[d] (sign) at (0,-4.6) {sign known?};
+  \node[a, text width=3.4cm] (llms) at (5.4,-4.6) {The language model is asked for the sign};
+  \node[d] (sign2) at (10.6,-4.6) {sign found?};
+  \node[a] (cmp) at (0,-7.2) {Compare the sign with PubTator3's relations for the pair};
+  \node[d] (pt) at (10.6,-7.2) {PubTator3's\\relations favour\\one sign?};
+  \node[a, text width=2.6cm] (take) at (5.6,-7.2) {Take that sign};
+  \node[a, text width=2.6cm] (uns) at (10.6,-9.6) {Tier: unsigned};
+  \node[d] (contra) at (0,-9.3) {contradicted?};
+  \node[a, text width=3.2cm] (disp) at (5.4,-9.3) {Tier: disputed; keep the direction, note the sign};
+  \node[a] (tier) at (0,-11.3) {Give the edge its tier (Table~\ref{tab:tiers})};
+  \node[a] (asm) at (5.4,-11.3) {Assemble the network};
+  \node[circle, draw, double, fill=black, inner sep=2.2pt] (e) at (8.6,-11.3) {};
+  \draw[arr] (s)--(read); \draw[arr] (read)--(conf);
+  \draw[arr] (conf)-- node[left]{yes} (sign);
+  \draw[arr] (conf)-- node[above]{no} (llm);
+  \draw[arr] (llm)--(link);
+  \draw[arr] (link)-- node[right]{no} (none);
+  \draw[arr] (link.south) -- node[right]{yes} ++(0,-0.35) -| ($(sign.north)+(0.45,-0.19)$);
+  \draw[arr] (sign)-- node[right]{yes} (cmp);
+  \draw[arr] (sign)-- node[above]{no} (llms);
+  \draw[arr] (llms)--(sign2);
+  \draw[arr] (sign2.south west) -- node[above, pos=0.15, left]{yes} ++(0,-0.6) -| ($(cmp.north)+(0.9,0)$);
+  \draw[arr] (sign2)-- node[right]{no} (pt);
+  \draw[arr] (pt)-- node[above]{yes} (take);
+  \draw[arr] (pt)-- node[right]{no} (uns);
+  \draw[arr] (take.south) -- ++(0,-0.45) -| (3.1,-10.45) -| ($(tier.north)+(1.4,0)$);
+  \draw[arr] (cmp)--(contra);
+  \draw[arr] (contra)-- node[above, pos=0.25]{yes} (disp);
+  \draw[arr] (contra)-- node[right]{no} (tier);
+  \draw[arr] (disp)--(asm);
+  \draw[arr] (tier)--(asm);
+  \draw[arr] (uns.south) |- ($(asm.east)+(0.4,0.75)$) -| ($(asm.north)+(1.2,0)$);
+  \draw[arr] (asm)--(e);
+\end{tikzpicture}
+\caption{Activity diagram of the \code{fast} strategy for one gene pair, simplified.}
+\label{fig:act}
+\end{figure}
+
+\paragraph{The agents.} A topic query goes to the \code{deep} strategy (Figure~\ref{fig:agents}). Code does what
+must be reliable: the searches, the time limits, and the check that every cited sentence exists. The
+language model decides what to read next and when to stop.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    a/.style={draw, rounded corners=5pt, fill=blue!6, align=center, inner sep=4pt, text width=2.5cm, minimum height=0.95cm}]
+  \node[circle, fill=black, inner sep=2.5pt] (s) at (-2.2,0) {};
+  \node[a] (pre) at (0,0) {\textbf{Prefetch}\\search, fetch, rank};
+  \node[a] (r1) at (4.4,1.35) {\textbf{Researcher}\\cell line 1};
+  \node[a] (r2) at (4.4,0) {\textbf{Researcher}\\cell line 2};
+  \node[a] (r3) at (4.4,-1.35) {\textbf{Researcher}\\cell line $n$};
+  \node[a] (asm) at (8.6,0) {\textbf{Assemble}\\networks, conflicts};
+  \node[a] (cri) at (12.0,0) {\textbf{Critic}\\reviews doubtful edges};
+  \node[circle, draw, double, fill=black, inner sep=2.2pt] (e) at (14.1,0) {};
+  \draw[line width=2pt] (2.1,-1.8) -- (2.1,1.8);
+  \draw[line width=2pt] (6.6,-1.8) -- (6.6,1.8);
+  \draw[arr] (s)--(pre); \draw[arr] (pre)--(2.1,0);
+  \foreach \r in {r1,r2,r3} {\draw[arr] (2.1,0 |- \r) -- (\r); \draw[arr] (\r) -- (6.6,0 |- \r);}
+  \draw[arr] (6.6,0)--(asm); \draw[arr] (asm)--(cri); \draw[arr] (cri)--(e);
+\end{tikzpicture}}
+\caption{Activity diagram of the \code{deep} strategy. The researchers run in parallel; each one reads, may search
+again, and stops when it has covered its questions or runs out of time.}
+\label{fig:agents}
+\end{figure}
+
+\paragraph{The states of a job.} Figure~\ref{fig:state} shows what happens to a submitted query. A running job also
+reports its stage.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    st/.style={draw, rounded corners=6pt, fill=blue!6, align=center, minimum height=0.8cm, minimum width=2.0cm}]
+  \node[circle, fill=black, inner sep=2.5pt] (s) at (-2.2,0) {};
+  \node[st] (q) at (0.6,0) {queued};
+  \node[st] (r) at (5.1,0) {running};
+  \node[st] (c) at (9.2,0.9) {completed};
+  \node[st] (f) at (9.2,-0.9) {failed};
+  \node[st] (x) at (13.3,0.9) {expired};
+  \node[circle, draw, double, fill=black, inner sep=2.2pt] (e) at (13.3,-0.9) {};
+  \draw[arr] (s)-- node[above]{submit} (q);
+  \draw[arr] (q)-- node[above]{worker takes it} (r);
+  \draw[arr] (r.east)-- node[above, sloped]{network built} (c.west);
+  \draw[arr] (r.east)-- node[below, sloped]{error} (f.west);
+  \draw[arr] (c)-- node[above]{7 days} (x);
+  \draw[arr] (x)--(e); \draw[arr] (f)--(e);
+  \draw[arr] ($(r.north)+(-0.35,0)$) -- ++(0,0.55) -- node[above]{next stage} ++(0.7,0) -- ($(r.north)+(0.35,0)$);
+\end{tikzpicture}}
+\caption{State diagram of a job.}
+\label{fig:state}
+\end{figure}
+
+\paragraph{Boundary conditions and exceptions.} Table~\ref{tab:boundary} lists the exceptional cases found
+during the analysis.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Boundary conditions and exceptions.}
+\label{tab:boundary}
+\begin{tabularx}{\textwidth}{@{}P{6.2cm}L@{}}
+\toprule
+\textbf{Case} & \textbf{What the system does}\\
+\midrule
+Fewer than 50 or more than 150 genes & refuses the query and states the limits\\
+A request over 256\,KiB & refuses it (HTTP 413)\\
+A gene name that is unknown or ambiguous & leaves it out and lists it in the gene report\\
+The job queue is down & refuses new jobs (HTTP 503)\\
+The result is asked for too early & says that the job has not finished (HTTP 409)\\
+A job fails & names the part that failed, from a fixed list, without internal details (HTTP 500)\\
+A job runs longer than 30 minutes & stops it and reports it as failed\\
+The status of an unknown job is asked for & reports ``queued'', a known gap; the new web application's
+  server answers ``not found'' (HTTP 404)\\
+The literature service refuses a paper & skips the paper\\
+Europe PMC keeps refusing or times out & tries five times, waiting longer each time, then stops with an error that
+  names the years it could not search\\
+A model call is slow or fails & retries it or sends it to the backup model; a failed answer is never cached, and the
+  questions left unanswered are counted in the run's record\\
+More than 5\% of the model's questions go unanswered & the \code{fast} strategy fails the job rather than return a
+  partial network\\
+The reader's model files are missing & uses the keyword baseline\\
+No language model is configured & gene lists: the reader works alone and finds fewer links; topic queries cannot run\\
+Papers say that a link has no effect & lists them as counter-evidence, never as an edge\\
+A pair has no usable evidence & counts it as undecided\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\needspace{6\baselineskip}
+\subsubsection{User Interface}\label{sec:ui}
+
+The CS491 demonstration on 21 December will use the application on \code{main}. It accepts topic
+and gene-list queries and shows the network in 2D, in 3D and as a table (FR-19).
+
+The new application is on a separate branch, with a target merge date of 24 December. It currently
+accepts only gene lists and uses the \code{fast} strategy. It shows a 2D graph above an edge table.
+It adds edge verdicts (UC8), result deletion (UC9) and replay of saved runs. Figure~\ref{fig:nav}
+shows its navigation. Figures~\ref{fig:scrcheck} to~\ref{fig:scrhistory} show a replay in this version.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    v/.style={draw, rounded corners=2pt, fill=green!8, align=center, minimum height=0.95cm, text width=2.5cm}]
+  \node[v] (home) at (0,1.3) {\textbf{Home}\\examples, how it works};
+  \node[v] (new) at (0,-1.3) {\textbf{New query}\\a question or genes};
+  \node[v] (chk) at (4.8,0) {\textbf{Check}\\genes, cell lines, time};
+  \node[v] (run) at (9.6,0) {\textbf{Running}\\four steps, counts};
+  \node[v] (res) at (14.4,0) {\textbf{Network}\\tiers, 2D graph, table};
+  \node[v] (ev) at (19.2,0) {\textbf{Evidence}\\sentences, checks, verdict};
+  \node[v] (pub) at (19.2,-2.5) {\textbf{PubMed}\\the paper itself};
+  \node[v] (cmp) at (19.2,2.5) {\textbf{Compare}\\where cell lines differ};
+  \node[v] (dl) at (14.4,-2.5) {\textbf{Export}\\four formats, verdicts};
+  \node[v] (hist) at (9.6,2.5) {\textbf{Past queries}\\open or forget};
+  \draw[arr] (home.east)-- node[above, sloped]{an example} (chk.155);
+  \draw[arr] (home)-- node[left]{Ask your own} (new);
+  \draw[arr] (new.east)-- node[below, sloped]{Read my question} (chk.205);
+  \draw[arr] (chk)-- node[above, align=center]{Start\\the run} (run);
+  \draw[arr] (run)-- node[above]{done} (res);
+  \draw[arr] (res)-- node[above, align=center]{click\\a link} (ev);
+  \draw[arr] (ev)--(pub);
+  \draw[arr] (res.north east)-- node[above left, align=center, pos=0.55]{two or more\\cell lines} (cmp.south west);
+  \draw[arr] (res)--(dl);
+  \draw[arr] (hist)-- node[left]{open} (run);
+  \draw[arr] (hist.east)-- node[above right, pos=0.4]{open} (res.north west);
+\end{tikzpicture}}
+\caption{Navigational paths of the new web application. \emph{New query} and \emph{Past queries} are in the header of
+every page; \emph{Back} on the check page returns to the question.}
+\label{fig:nav}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{screen-check.png}
+\caption{Checking a query before it runs (UC1). The genes appear as chips and are checked against HGNC when the run starts.
+The page shows the cell lines, the number of gene pairs to look for, the time to expect and the language model.}
+\label{fig:scrcheck}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{screen-running.png}
+\caption{A running query (UC3): the four steps, with counts as they come. The user can leave the page; the run waits under
+\emph{Past queries}.}
+\label{fig:scrrun}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{screen-network.png}
+\caption{A network (UC4). Left, the tiers as filters, with their counts for the whole run; middle, the network, where an
+arrowhead means activates, a bar represses, a dashed line a direction without a sign, and a dotted line binding. The edge table
+is folded below the network. The run is a saved non-small cell lung cancer query of 93 genes, showing 80 of its 2,017 links.}
+\label{fig:scrnet}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{screen-demo-verdict.png}
+\caption{An edge's evidence (UC5) and a verdict on it (UC8), in the same run. The edge PTPN11 $\dashv$ JAK2 is open on the
+right: its tier, the sentence it was read from, the two checks on its sign, and the researcher's verdict, \emph{Kept}.}
+\label{fig:scrverdict}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{screen-compare.png}
+\caption{Where the cell lines differ (UC6), for a breast cancer query with the cell lines A549 and MCF-7: each link whose sign
+differs between the two lines, with the sentences of each line side by side.}
+\label{fig:scrcompare}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{screen-demo-history.png}
+\caption{Past queries (UC9). In live mode, \emph{Forget} deletes the job and its result on the server.}
+\label{fig:scrhistory}
+\end{figure}
+
+% =====================================================================
+\clearpage
+\section{Other Analysis Elements}
+% =====================================================================
+
+\subsection{Consideration of Various Factors in Engineering Design}
+
+Table~\ref{tab:factors} rates how strongly each factor affects the analysis and design of \gen{}, from 0
+(none) to 10 (maximum).
+
+\begin{itemize}
+  \item \textbf{Public health.} \gen{} supports research into diseases, so its effect on health is indirect. It is
+    not for diagnosis or treatment and takes no patient data. This is why it shows evidence rather than
+    conclusions.
+  \item \textbf{Public safety.} The software controls no device and has no physical hazard.
+  \item \textbf{Public welfare.} A wrong but convincing network could waste laboratory work that public money pays for.
+    The \code{fast} strategy assigns tiers to edges, and the application shows conflicts.
+  \item \textbf{Global factors.} The system depends on literature services run in the United States (NCBI) and
+    Europe (EMBL-EBI). It therefore uses two services and keeps a local cache.
+  \item \textbf{Cultural factors.} Biologists name one gene in several ways and write about it in English. Names are
+    mapped to international symbols (HGNC). Papers in other languages are not read, beyond the English
+    abstracts that PubMed holds.
+  \item \textbf{Social factors.} Our users are mostly not programmers, so questions can be asked in plain language.
+    Well-studied genes have more papers, and networks inherit this bias: a missing edge does not mean
+    that a relation is absent.
+  \item \textbf{Environmental factors.} Reading millions of sentences costs energy. A small classifier reads all of them,
+    a 4-billion-parameter model only the unsure pairs, and nothing is read twice.
+  \item \textbf{Economic factors.} The project has no budget. This decided for open models, free data and one laptop
+    GPU, and so limits model size and speed. It also makes \gen{} usable by groups that cannot
+    pay for a commercial knowledge base.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Factors that can affect analysis and design.}
+\label{tab:factors}
+\begin{tabularx}{\textwidth}{@{}lcL@{}}
+\toprule
+& \textbf{Effect level} & \textbf{Effect}\\
+\midrule
+Public health & 3 & research use only; no patient data\\
+Public safety & 0 & none\\
+Public welfare & 3 & tiers and visible evidence against misleading networks\\
+Global factors & 4 & two literature services and a local cache\\
+Cultural factors & 2 & international gene symbols; English-language papers\\
+Social factors & 5 & plain-language questions; bias towards well-studied genes\\
+Environmental factors & 3 & small models first; cached readings\\
+Economic factors & 8 & open models, free data, one 8\,GB GPU\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\needspace{6\baselineskip}
+\subsubsection{Constraints}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Constraints.}
+\label{tab:constraints}
+\begin{tabularx}{\textwidth}{@{}P{3.5cm}L@{}}
+\toprule
+\textbf{Constraint} & \textbf{How it applies to \gen{}}\\
+\midrule
+Schedule & five students, two semesters, fixed course deadlines\\
+Cost & no budget; every service, model and data set must be free for research\\
+Minimum hardware & application: one machine with Docker; \code{fast} strategy: a GPU with 8\,GB of memory\\
+Interoperability & open formats for input and output (CSV, JSON, GraphML, CX2, the CRNA table)\\
+Legal, licences & some sources (SIGNOR, resources within OmniPath) are for academic use only; part of CRNA is for research
+  only, so it stays outside the product\\
+Policy of services & about three requests a second to PubTator3 without a key~\cite{ncbikey}\\
+Functionality & gene lists of 50 to 150 genes; human genes\\
+Data & nobody in the team can label biological text, so we measure on corpora that others labelled, on experiments,
+  and with a blind jury of large language models that was first checked against human curators\\
+Usability, accessibility & signs are not shown by colour alone; only a browser is needed\\
+Extensibility & a new reading strategy is one class and one line in a table\\
+Maintainability & automated tests, decision records, a named owner for each folder\\
+Sustainability & results record the model that produced them, so they can be repeated with a better one\\
+Marketability & an academic tool that lets researchers inspect sources and available sentences at no licence cost\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Ergonomics, constructability and manufacturability in the physical sense do not apply to a web application.
+
+\needspace{6\baselineskip}
+\subsubsection{Standards}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Standards used in the project.}
+\label{tab:standards}
+\begin{tabularx}{\textwidth}{@{}lP{5.4cm}L@{}}
+\toprule
+\textbf{Area} & \textbf{Standard} & \textbf{Where it is used}\\
+\midrule
+Modelling & UML 2.5.1~\cite{uml} & the diagrams of this report\\
+Requirements & ISO/IEC/IEEE 29148~\cite{iso29148}, the successor of IEEE 830 & numbered ``shall'' requirements\\
+Web API & OpenAPI 3.1~\cite{openapi}, JSON Schema & API description, data contracts\\
+Tables and graphs & CSV (RFC 4180~\cite{rfc4180}), GraphML~\cite{graphml}, CX2 (NDEx~\cite{ndex}) & input files, exports\\
+Gene names & HGNC symbols~\cite{hgnc} & names of gene nodes\\
+Literature & PubMed identifiers, BioC~\cite{bioc} & evidence links, annotated papers\\
+Code & PEP 8, type checking & checked on every change\\
+Ethics & ACM Code of Ethics~\cite{acmcode} & Section~\ref{sec:ethics}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\Needspace{6\baselineskip}
+\subsection{Risks and Alternatives}\label{sec:risks}
+
+{\small
+\begin{longtable}{@{}P{4.0cm}P{1.85cm}P{3.9cm}P{4.9cm}@{}}
+\caption{Risks.}\label{tab:risks}\\
+\toprule
+\textbf{Risk} & \textbf{Likelihood} & \textbf{Effect on the project} & \textbf{B plan summary}\\
+\midrule
+\endfirsthead
+\caption[]{Risks (continued).}\\
+\toprule
+\textbf{Risk} & \textbf{Likelihood} & \textbf{Effect on the project} & \textbf{B plan summary}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+\textbf{R1} Some signs read from papers are wrong & High & High: users lose trust & Keep the evidence visible.
+  The \code{fast} strategy checks doubtful signs and shows tiers. Confirmed and probable edges had 92.5\% database
+  agreement in round three.\\
+\textbf{R2} Experiments fail to confirm predicted regulatory differences between cell lines & Has happened &
+  High. Perturb-seq~\cite{perturbseq}, L1000~\cite{l1000}, KnockTF~\cite{knocktf} and X-Atlas/Orion~\cite{xatlas}
+  did not confirm the differences. Both ENCODE~\cite{encode} promoter binding tests passed in stage~2
+  and neither passed in stage~1. &
+  Show what papers report. PubTator3 signs agree 4.6 percentage points more often within a cell line than
+  across lines. This measures agreement between papers. In CS492, add expression and
+  accessibility profiles and share evidence between similar lines.\\
+\textbf{R3} The one laptop GPU fails or is busy & Medium & High: no benchmarks, slow demonstrations &
+  Pause the queue for the demo. Run the query in the app beforehand and keep the result open.
+  Save a recording as a fallback. The new web application can also replay saved runs.\\
+\textbf{R4} A literature service is down or changes its rules & Low & High: new queries cannot run & Answer from the local cache; use the other
+  service\\
+\textbf{R5} Unprepared queries take minutes & Has happened & Medium. With the language model's answer cache disabled,
+  queries with checks averaged 17.0 minutes (NFR-11). &
+  Prepare likely queries ahead; show progress; in CS492, study serving the models on a faster GPU\\
+\textbf{R6} No labelled data of our own & Certain & Medium: accuracy is hard to prove & Corpora labelled by others
+  (RegulaTome, BioRED~\cite{biored}), experimental data, and a blind jury of models checked against curators\\
+\textbf{R7} Two runs of the agents differ & Medium & Medium: results look unreliable & Cache the model's answers; measure the difference (FR-31);
+  use \code{fast} for gene lists\\
+\textbf{R8} A source's or model's licence changes & Low & Medium & The model is a setting; databases are only a reference and can be replaced\\
+\textbf{R9} A member is unavailable, and only they know a part & Medium & High: work on that part stops & At least two people per work package; documentation
+  next to the code; reviewed changes\\
+\textbf{R10} The tool does not fit how researchers work & Medium & High: nobody uses it & Try it early with our innovation expert's group and at
+  least five outside researchers\\
+\end{longtable}}
+
+
+\needspace{6\baselineskip}
+\subsection{Project Plan}\label{sec:plan}
+
+\paragraph{Goals and objectives.}
+\begin{enumerate}[label=\textbf{G\arabic*}]
+  \item \textbf{A complete path} from a question to a network with visible evidence, and on to CRNA.
+    \emph{Objective:} review edges for estradiol in MCF-7 cells before export. Partly reached.
+    The application on \code{main} accepts the topic query. Edge review (FR-22) is available
+    only in the new application, which currently accepts gene lists.
+  \item \textbf{Signs that can be trusted.} \emph{Objective:} fewer disagreements with the databases
+    than INDRA on queries held out from tuning. Partly reached. \gen{} had fewer disagreements in
+    all three rounds, with a statistically significant difference only in round two (59 against 88).
+    On a fourth round, \gen{}'s sign probabilities predicted agreement better than INDRA's belief
+    scores. STRING 12.5's signs agreed with the reference databases more often than \gen{}'s in
+    each of the first three rounds (Section~2).
+  \item \textbf{Networks that fit the cell line.} \emph{Objective:} experimental confirmation of
+    regulatory differences between lines. Unmet. Only stage~2 of the ENCODE study showed agreement
+    with cell-line-specific promoter binding. The rule required both stages to pass. Binding alone cannot
+    establish that the target gene responds to the regulator (risk R2).
+  \item \textbf{A tool that researchers can use} without programming. \emph{Objective:} four of five first-time users finish a query within
+    five minutes. To be tested in CS492.
+\end{enumerate}
+
+\Needspace{20\baselineskip}
+\paragraph{Milestones.}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}P{6.4cm}P{4.6cm}L@{}}
+\toprule
+\textbf{Milestone} & \textbf{Date} & \textbf{State}\\
+\midrule
+M1 Project information and innovation forms & 23 October 2026 & done\\
+M2 Project Specification Report & 23 November 2026 & done\\
+M3 Analysis and Requirements Report & 18 December 2026 & this report\\
+M4 CS491 presentation and demo & 21 December 2026 & in preparation, on the main branch's application\\
+M5 Research code freeze for the paper & 1 January 2027 & in progress\\
+M6 CS492 usability test with outside researchers & March 2027 & planned\\
+M7 CS492 Detailed Design Report and Final Report & on the course's dates, spring 2027 & planned\\
+M8 CS492 final presentation and demo & on the course's dates, spring 2027 & planned\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\clearpage
+\paragraph{Work packages.} The work is divided into seven packages (Table~\ref{tab:wps}), detailed below. Each member leads at
+least one.
+
+\begin{table}[H]
+\centering
+\small
+\caption{List of work packages. Leaders own the code folders of their package; members are those who have worked on it so far.}
+\label{tab:wps}
+\begin{tabularx}{\textwidth}{@{}lP{5.4cm}P{3.6cm}L@{}}
+\toprule
+\textbf{WP} & \textbf{Work package title} & \textbf{Leader} & \textbf{Members involved}\\
+\midrule
+WP1 & Platform and web application & S\i rr\i{} Kaan O\u{g}uzkan & Ay\c{c}a Topkaya, \"Omer Turab Memi\c{s}, Alper Ko\c{c}yi\u{g}it\\
+WP2 & Agents, language model and retrieval & Alper Ko\c{c}yi\u{g}it & S\i rr\i{} Kaan O\u{g}uzkan, \"Omer Turab Memi\c{s}\\
+WP3 & Entities, graph views and exports & Ay\c{c}a Topkaya & S\i rr\i{} Kaan O\u{g}uzkan\\
+WP4 & Evaluation and benchmarks & \"Omer Turab Memi\c{s} & S\i rr\i{} Kaan O\u{g}uzkan, Alper Ko\c{c}yi\u{g}it, Derin Ceylin Atalar\\
+WP5 & Sentence reader & Derin Ceylin Atalar & S\i rr\i{} Kaan O\u{g}uzkan, Alper Ko\c{c}yi\u{g}it\\
+WP6 & Cell-line networks and CRNA & S\i rr\i{} Kaan O\u{g}uzkan & Alper Ko\c{c}yi\u{g}it, \"Omer Turab Memi\c{s}\\
+WP7 & Reports and presentations & S\i rr\i{} Kaan O\u{g}uzkan & all members\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\newcommand{\wpack}[7]{%
+\Needspace{11\baselineskip}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{|L|}
+\hline
+\textbf{#1}\\
+\hline
+\textbf{Start date:} #2 \hfill \textbf{End date:} #3\\
+\hline
+\textbf{Leader and members:} #4\\
+\hline
+\textbf{Objectives:} #5\\
+\hline
+\textbf{Tasks:}\newline #6\\
+\hline
+\textbf{Deliverables:}\newline #7\\
+\hline
+\end{tabularx}\end{center}}
+
+\wpack{WP1: Platform and web application}{2 October 2026}{end of CS492}{O\u{g}uzkan; Topkaya, Memi\c{s}, Ko\c{c}yi\u{g}it}
+{Build the pipeline that all strategies share, and the application through which researchers use it. Keep every stage
+replaceable, so that the other packages can work independently. Move job records into the database.}
+{\textbf{Task 1.1} Pipeline: compile, resolve and assemble any query, and time every stage.\newline
+\textbf{Task 1.2} API and jobs: run queries in the background, keep their results, and name the cause of a failure.\newline
+\textbf{Task 1.3} Web application: ask, follow progress, and explore the network and its evidence; a new application, with a
+replay of saved runs in case the GPU machine fails.\newline
+\textbf{Task 1.4} Open requirements: accept or reject edges (FR-22), complete the API (FR-23), delete results (FR-25).}
+{\textbf{D1.1} Running pipeline (done)\newline \textbf{D1.2} Web application (done)\newline \textbf{D1.3} The application
+in containers for the CS491 demonstration on 21 December (in preparation)\newline \textbf{D1.4} New web application with FR-22
+and FR-25, and its Docker set-up (in progress; merge planned for 24 December)\newline \textbf{D1.5} FR-23 complete, with job records in the
+database (CS492)}
+
+\wpack{WP2: Agents, language model and retrieval}{2 October 2026}{1 January 2027; then end of CS492}{Ko\c{c}yi\u{g}it; O\u{g}uzkan, Memi\c{s}}
+{Find the right papers for a question, and let language models read what the sentence reader cannot settle. Use only open models
+that run on our hardware. Reduce the wrong signs the model gives, and the time its answers take.}
+{\textbf{Task 2.1} Agents: researchers and a critic for topic queries.\newline
+\textbf{Task 2.2} Retrieval: papers by search and by gene pair, with a cache.\newline
+\textbf{Task 2.3} Checks: detect and drop doubtful signs from the model. Measured and not adopted: a question about knockdowns
+and a check on loss-of-function sentences.\newline
+\textbf{Task 2.4} Cost: measure what the checks add to a query, and find where the time can be cut.}
+{\textbf{D2.1} Strategy \code{deep} (done)\newline \textbf{D2.2} Pair retrieval (done)\newline \textbf{D2.3} Checks on the model's
+signs (done)\newline \textbf{D2.4} Cost of the checks (done, measured with the language model's answer cache disabled, NFR-11)\newline
+\textbf{D2.5} CS492: new queries in minutes, by serving the small open models on a faster rented GPU, studied for fit, speed and cost
+and measured once}
+
+\wpack{WP3: Entities, graph views and exports}{18 October 2026}{1 January 2027; then end of CS492}{Topkaya; O\u{g}uzkan}
+{Make sure that every gene has one official name. Show networks so that users see how far to trust each edge. Export them to the tools
+that researchers already use.}
+{\textbf{Task 3.1} Gene names: resolve aliases to HGNC symbols.\newline
+\textbf{Task 3.2} Views: show tiers, checks and cell-line differences in the graph.\newline
+\textbf{Task 3.3} Exports: add the mechanism and the new tiers to the files.\newline
+\textbf{Task 3.4} Prior relations: answer pairs without papers from databases (FR-36).\newline
+\textbf{Task 3.5} Graph input read by the \code{fast} strategy, and a packaged command line, as the innovation expert's
+specification asks.}
+{\textbf{D3.1} Gene resolver (done)\newline \textbf{D3.2} Tiers and checks in the views (done)\newline \textbf{D3.3} Cell-line views side by side\newline \textbf{D3.4} Extended exports\newline
+\textbf{D3.5} CS492: the \code{prior} strategy, graph input and the packaged command line}
+
+\wpack{WP4: Evaluation and benchmarks}{2 October 2026}{1 January 2027}{Memi\c{s}; O\u{g}uzkan, Ko\c{c}yi\u{g}it, Atalar}
+{Measure every component against a baseline, by a rule written before the run. Compare \gen{} with existing tools. Release the
+Perturb-seq test as a benchmark, so that other networks can be scored the same way.}
+{\textbf{Task 4.1} Evaluation harness: score networks against databases and labelled corpora.\newline
+\textbf{Task 4.2} Comparisons with INDRA, STRING and PubTator3.\newline
+\textbf{Task 4.3} Calibration: does the confidence of an edge match how often it is right?\newline
+\textbf{Task 4.4} Robustness and throughput tests from the innovation expert's specification.\newline
+\textbf{Task 4.5} New query sets, sealed before any run and run once, for each test.}
+{\textbf{D4.1} Evaluation harness (done)\newline \textbf{D4.2} Perturb-seq benchmark, released (done)\newline \textbf{D4.3} Comparison
+tables (done, higher database agreement than INDRA and PubTator3, lower than STRING 12.5 across all three rounds)\newline
+\textbf{D4.4} Calibration (done, 11 December). \gen{}'s sign probabilities predict database agreement better than INDRA's belief scores.\newline
+\textbf{D4.5} Failure-injection and throughput tests (done). The throughput target was met only with cached language model
+answers (NFR-12).\newline \textbf{D4.6} Three rounds of new queries (done)}
+
+\wpack{WP5: Sentence reader}{19 October 2026}{1 January 2027; then end of CS492}{Atalar; O\u{g}uzkan, Ko\c{c}yi\u{g}it}
+{Train the classifier that reads direction and sign from a sentence. Reduce its known errors: it leans on gene names, attaches words
+to the wrong pair, and misses double negatives. Add evidence from published perturbation experiments.}
+{\textbf{Task 5.1} Reader: fine-tune BiomedBERT on RegulaTome.\newline
+\textbf{Task 5.2} Reader v2: masked gene names and harder training sentences.\newline
+\textbf{Task 5.3} Experimental evidence: use perturbation data from the GEO database.\newline
+\textbf{Task 5.4} Reader v3: a fresh test set of double negatives and about 50,000 harder training sentences, of which the
+first 2,000 are labelled in CS491.}
+{\textbf{D5.1} Reader in the \code{fast} strategy (done)\newline \textbf{D5.2} Reader v2 (done: masking removed its reliance on gene
+names, but it failed one call of its rule, so it was not adopted)\newline \textbf{D5.3} GEO evidence (in progress)\newline
+\textbf{D5.4} Reader v3, adopted only if it measures better}
+
+\wpack{WP6: Cell-line networks and CRNA}{17 November 2026}{17 December 2026 (D6.4), then end of CS492}{O\u{g}uzkan; Ko\c{c}yi\u{g}it, Memi\c{s}}
+{Build networks that differ between cell lines where biology does, and test them on knockdown experiments. Show what \gen{}'s
+networks add to CRNA, the tool of our first users.}
+{\textbf{Task 6.1} Cell-line networks: weight evidence by how close its cell line is to the one asked for.\newline
+\textbf{Task 6.2} Experimental tests on knockdown data.\newline
+\textbf{Task 6.3} CRNA: compare its results with its own knowledge base and with ours.\newline
+\textbf{Task 6.4} Networks for the cancer pathways of The Cancer Genome Atlas.}
+{\textbf{D6.1} Perturb-seq test of the cell-line networks (done; differences not confirmed)\newline \textbf{D6.2} CRNA cell-line
+report for the innovation expert (done: with \gen{}'s edges CRNA reaches 67\% of a study's seed genes instead of 28\%, but agreement
+with the measured states does not rise)\newline \textbf{D6.3} Further designs tested (done). Neither test passed in
+ENCODE stage~1.\newline \textbf{D6.4} ENCODE stage~2 completed on 17 December under the original rule. Both tests
+passed in this stage. The write-up is under review.\newline
+\textbf{D6.5} CS492: a profile of each line beside the literature, and borrowing between similar lines}
+
+\wpack{WP7: Reports and presentations}{23 September 2026}{end of CS492}{O\u{g}uzkan; all members}
+{Deliver the course reports, presentations and the project web page on time. Keep logbooks and meeting minutes.}
+{\textbf{Task 7.1} Prepare, review and submit the course reports to the jury.\newline
+\textbf{Task 7.2} Prepare and rehearse the presentations and demos with the whole team.}
+{\textbf{D7.1} Project Specification Report (done)\newline \textbf{D7.2} This report\newline \textbf{D7.3} CS491 presentation and demo\newline
+\textbf{D7.4} CS492 Detailed Design Report (M7), covering the high-level architecture and component designs\newline
+\textbf{D7.5} CS492 Final Report (M7), documenting the implementation, test results and progress against the project goals\newline
+\textbf{D7.6} CS492 final presentation and demo (M8)}
+
+\clearpage
+\paragraph{Schedule.} We work in two-week iterations. WP6 completed its CS491 tests on 17 December.
+On 1 January 2027, WP4 ends and we freeze the version of the research code used for the paper
+(M5 in Figure~\ref{fig:gantt}). Work on the application continues in CS492.
+
+\begin{figure}[H]
+\centering
+\begin{ganttchart}[
+    time slot format=isodate, time slot unit=day,
+    x unit=0.092cm, y unit chart=0.56cm, y unit title=0.5cm,
+    vgrid={dotted,*{6}{draw=none}}, hgrid={dotted},
+    title/.style={fill=black!6, draw=black!40}, title label font=\scriptsize,
+    bar label font=\scriptsize, milestone label font=\scriptsize,
+    bar/.style={fill=blue!35, draw=blue!60!black}, bar height=0.5,
+    milestone/.append style={fill=orange, draw=orange!60!black}, milestone left shift=-2, milestone right shift=3,
+    today=2026-12-17, today rule/.style={draw=red, thick}, today label font=\scriptsize, today label={17 Dec}
+  ]{2026-09-20}{2027-01-17}
+  \gantttitlecalendar{year, month=shortname} \\
+  \ganttbar{WP1 Platform}{2026-10-02}{2027-01-17} \\
+  \ganttbar{WP2 Agents, retrieval}{2026-10-02}{2027-01-01} \\
+  \ganttbar{WP3 Entities, exports}{2026-10-18}{2027-01-01} \\
+  \ganttbar{WP4 Evaluation}{2026-10-02}{2027-01-01} \\
+  \ganttbar{WP5 Reader}{2026-10-19}{2027-01-01} \\
+  \ganttbar{WP6 Cell lines, CRNA}{2026-11-17}{2026-12-17} \\
+  \ganttbar{WP7 Reports}{2026-09-23}{2027-01-17} \\
+  \ganttmilestone{M1 Forms}{2026-10-23} \\
+  \ganttmilestone{M2 Specification}{2026-11-23} \\
+  \ganttmilestone{M3 This report}{2026-12-18} \\
+  \ganttmilestone{M4 Demo}{2026-12-21} \\
+  \ganttmilestone{M5 Research code freeze}{2027-01-01}
+\end{ganttchart}
+\caption{Gantt chart. Bars at the right edge continue into CS492.}
+\label{fig:gantt}
+\end{figure}
+
+\paragraph{CS492 plan.} The plan for the second semester (Table~\ref{tab:cs492}, Figure~\ref{fig:gantt492}) is drawn from the
+work already known to be open: the partly built requirements, what the innovation expert's specification still asks for, the usability
+test of NFR-1, and the cell-line designs of risk R2. People are those who own the matching cards today, or else the package's leader and members. Months are planned; the course's own
+dates for the reports and the demonstration are not announced yet.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Plan for CS492.}
+\label{tab:cs492}
+\begin{tabularx}{\textwidth}{@{}LlP{3.2cm}l@{}}
+\toprule
+\textbf{Work} & \textbf{WP} & \textbf{People} & \textbf{When (2027)}\\
+\midrule
+Complete the API (FR-23): candidate graphs, job records in the database & WP1 & O\u{g}uzkan & February--March\\
+Graph input read by \code{fast}, and a packaged command line & WP3 & Topkaya & February--March\\
+The \code{prior} strategy (FR-36) and the extended exports & WP3 & Topkaya & March--April\\
+Prepared topic queries with stored claims (FR-13) & WP2 & Ko\c{c}yi\u{g}it & February--March\\
+New queries in minutes: the models on a faster rented GPU, studied and measured once & WP2 & Ko\c{c}yi\u{g}it & March--April\\
+A circuit breaker for the literature services; stricter type checks & WP5 & Atalar & February--March\\
+Reader v3 and GEO evidence, each adopted only if it measures better & WP5 & Atalar & February--April\\
+Cell-line differences: a line profile beside the literature; borrowing between similar lines & WP6 & O\u{g}uzkan, Ko\c{c}yi\u{g}it, Memi\c{s} & February--April\\
+Usability test with at least five outside researchers (NFR-1) & WP1, WP7 & all members & March\\
+Detailed Design Report and Final Report (M7) & WP7 & all members & Course deadlines\\
+Final presentation and demo (M8) & WP7 & all members & Course date\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+If time permits, we will also prepare common queries in advance and update them weekly, use a job scheduler for larger gene
+lists, support queries about two genes and set up a public demonstration server.
+
+\begin{figure}[H]
+\centering
+\begin{ganttchart}[
+    time slot format=isodate, time slot unit=day,
+    x unit=0.085cm, y unit chart=0.56cm, y unit title=0.5cm,
+    vgrid={*{6}{draw=none}, dotted}, hgrid={dotted},
+    title/.style={fill=black!6, draw=black!40}, title label font=\scriptsize,
+    bar label font=\scriptsize, milestone label font=\scriptsize,
+    bar/.style={fill=blue!20, draw=blue!60!black, dashed}, bar height=0.5,
+    milestone/.append style={fill=orange, draw=orange!60!black}, milestone left shift=-2, milestone right shift=3
+  ]{2027-02-01}{2027-05-31}
+  \gantttitlecalendar{year, month=shortname} \\
+  \ganttbar{WP1 API, job records}{2027-02-01}{2027-03-31} \\
+  \ganttbar{WP2 Topic claims, faster GPU}{2027-02-01}{2027-04-30} \\
+  \ganttbar{WP3 Graph input, prior, exports}{2027-02-01}{2027-04-30} \\
+  \ganttbar{WP5 Circuit breaker, reader v3}{2027-02-01}{2027-04-30} \\
+  \ganttbar{WP6 Cell-line designs}{2027-02-01}{2027-04-30} \\
+  \ganttbar{WP7 Reports, demo}{2027-02-01}{2027-05-31} \\
+  \ganttmilestone{M6 Usability test}{2027-03-26}
+\end{ganttchart}
+\caption{Planned schedule for CS492 (dashed: planned). The course's report and demonstration dates will be added when they are
+announced.}
+\label{fig:gantt492}
+\end{figure}
+
+\needspace{6\baselineskip}
+\subsection{Ensuring Proper Teamwork}
+
+\paragraph{Roles and shared leadership.} The code is divided into five workstreams, and each member owns one and leads its work
+package (Table~\ref{tab:roles}). The owner of a folder is asked to review every change to it.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Roles and responsibilities: L leads, M takes part.}
+\label{tab:roles}
+\begin{tabularx}{\textwidth}{@{}lLccccccc@{}}
+\toprule
+\textbf{Member} & \textbf{Workstream owned} & \textbf{WP1} & \textbf{WP2} & \textbf{WP3} & \textbf{WP4} & \textbf{WP5} & \textbf{WP6} & \textbf{WP7}\\
+\midrule
+S\i rr\i{} Kaan O\u{g}uzkan & platform, web application & L & M & M & M & M & L & L\\
+Alper Ko\c{c}yi\u{g}it & agents, language model & M & L & & M & M & M & M\\
+Ay\c{c}a Topkaya & entities, priors, exports & M & & L & & & & M\\
+\"Omer Turab Memi\c{s} & contracts, evaluation, new web application & M & M & & L & & M & M\\
+Derin Ceylin Atalar & sentence reader & & & & M & L & & M\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Working independently.} The workstreams meet at fixed interfaces: the JSON result of a run and recorded example files,
+kept in the repository. Nobody has to wait for another part to be finished. Decisions that affect everyone are written down as
+architecture decision records.
+
+\paragraph{Reviewing each other's work.} Changes reach the main branch through pull requests. The other four members are asked to review each one,
+and automated checks must pass before a person merges it.
+
+\paragraph{Sharing the hardware.} Only one laptop has a suitable GPU, and it also holds the data (about 660\,GB). Every member can
+send jobs to it through a queue, and the jobs run in a locked environment that can read the data but not change it, so nobody is
+excluded from experiments. Every number we report comes from a job of this queue, under a rule written before the run.
+
+\paragraph{Coding agents.} Most of us write code with coding agents. They follow the same rules as people, written down in the
+repository: they work on branches and open pull requests, never merge, and take numbers only from the queue. A guard refuses pushes
+to the main branch and benchmark runs outside the queue.
+
+\paragraph{Tools.} We use GitHub for source code, documents, issues and reviews, GitHub Projects for the board and the two-week
+iterations, and GitHub Actions for automated checks. We chose one place for all of it instead of a separate tracker such as Jira or
+Trello: a card is linked to the pull request that closes it, so the board is updated automatically. It records who worked on each
+card, when it started and when it ended. Our supervisor, Prof.\ Alkan, has access to the board.
+
+\Needspace{7\baselineskip}
+\paragraph{Meetings.} We meet the course instructors every other Wednesday and send the minutes
+to them and our supervisor on the same day. The course requires at least three such meetings.
+Every two weeks we also present our progress over
+Zoom to Prof.\ Alkan and our innovation expert, Asst.\ Prof.\ Bebek. Our most recent presentation
+was on 4 December. Between meetings we coordinate on WhatsApp.
+
+\Needspace{7\baselineskip}
+\paragraph{Balancing the workload.} Since late November, four team members have each led an epic
+of about 50 hours, with a shared target of 1 January for the research code freeze. The platform and reproducibility are
+Kaan's and sit outside the epics. The board shows each member's cards and their dates, so an imbalance is visible, and the CS492 epics
+will be sized against it.
+
+\paragraph{Evidence of contribution.} We collect evidence while we work: pull requests and reviews, cards and their owners on the board,
+each member's logbook, and the minutes of progress meetings.
+
+\needspace{6\baselineskip}
+\subsection{Ethics and Professional Responsibilities}\label{sec:ethics}
+
+We follow the ACM Code of Ethics and Professional Conduct~\cite{acmcode}.
+
+\paragraph{Fulfilled during analysis.}
+\begin{itemize}
+  \item \textbf{Honesty (ACM 1.3).} We report database comparisons as agreement. We set the
+    decision rule before each test and label exploratory follow-ups. We also report unmet goals,
+    including the ENCODE study (risk R2) and the comparison with STRING (Section~2).
+  \item \textbf{Credit and licences (ACM 1.5).} We cite the data, models and tools we build on, and checked their terms of use.
+  \item \textbf{Privacy (ACM 1.6).} We decided that \gen{} takes no personal or patient data, and that it can run entirely on local models.
+  \item \textbf{Competence (ACM 2.6).} We are computer engineers, not biologists. \gen{} therefore shows evidence and leaves the
+    judgement to the researcher.
+\end{itemize}
+
+\paragraph{During the rest of the project.}
+\begin{itemize}
+  \item \textbf{Avoiding harm (ACM 1.2).} A network must not look more certain than it is. Tiers, conflicts and evidence stay
+    visible in every view. The networks are for research, not for clinical decisions.
+  \item \textbf{Security (ACM 2.9).} Secrets stay out of the repository, inputs are limited and checked, and dependencies are audited.
+  \item \textbf{Fair use of public services.} We keep to the request limits of the literature services.
+  \item \textbf{Users' data.} The new application keeps verdicts in the user's browser and allows
+    deletion of live results from the server (FR-25). If we store accounts or verdicts on the server
+    in CS492, we will tell users what we keep and let them delete it.
+  \item \textbf{Fairness in the team.} We review each other's work, share leadership and record contributions honestly.
+\end{itemize}
+
+\needspace{6\baselineskip}
+\subsection{Planning for New Knowledge and Learning Strategies}
+
+\begin{table}[H]
+\centering
+\small
+\caption{New knowledge and how we plan to acquire it. The names follow each member's work packages.}
+\label{tab:learning}
+\begin{tabularx}{\textwidth}{@{}P{3.7cm}LLP{2.0cm}@{}}
+\toprule
+\textbf{New knowledge} & \textbf{Why we need it} & \textbf{Learning strategy} & \textbf{Who}\\
+\midrule
+Gene regulation and cell lines & to understand what users ask and judge whether a result makes sense & interviewing experts (our innovation
+  expert's group); reading review papers & all members\\
+Language models for biomedical text & to train and improve the sentence reader and the check model & learning by doing; papers and
+  documentation of the models & Atalar, O\u{g}uzkan, Ko\c{c}yi\u{g}it\\
+Agents and serving open models on a small GPU & to read topics within the limits of our hardware & hands-on experiments; online
+  documentation & Ko\c{c}yi\u{g}it, O\u{g}uzkan\\
+Experiment design and statistics & to make claims that hold: baselines, held-out data, confidence intervals & reading; review of test
+  plans by peers and the supervisor & Memi\c{s}, O\u{g}uzkan, Ko\c{c}yi\u{g}it\\
+Knockdown data, R and CRNA & to test networks on experiments and work with our first users' tool & learning by doing; asking CRNA's
+  authors & O\u{g}uzkan, Ko\c{c}yi\u{g}it, Memi\c{s}\\
+Interactive network views and usability tests & to make large networks readable and to test with real users & online learning;
+  observing users & Topkaya, Memi\c{s}\\
+Robust services & to keep a query alive when a literature service fails & failure-injection tests; documentation of the
+  services & Atalar, Memi\c{s}\\
+Scientific writing & for the course reports & reading published papers; feedback from the supervisor & all members\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\clearpage
+% =====================================================================
+\section{Glossary}
+% =====================================================================
+
+\begin{description}[leftmargin=0.6cm, itemsep=0.2em]
+  \item[Activation, repression] The two signs of a relation: the source raises, or lowers, the activity or amount of the target.
+  \item[Agent] A program in which a language model chooses its next step, such as what to read or when to stop.
+  \item[BiomedBERT] A language model pretrained on biomedical text, which we fine-tune as a sentence classifier.
+  \item[BioRED] A corpus of 600 PubMed abstracts in which experts labelled the relations.
+  \item[Blind jury] Three language models that read the evidence independently without seeing
+    the answer under review. The audit counts a decision only when all three agree.
+  \item[Cell line] A population of cells grown in the laboratory, such as MCF-7 (breast cancer). The same stimulus can act differently in two cell lines.
+  \item[Claim] One statement read from a paper: source, target, relation and evidence.
+  \item[Context] What a network is built for: a disease or a cell line.
+  \item[CRNA] Causal Regulatory Network Analysis, the R package of our innovation expert's group. It combines a knowledge base with expression data to infer active regulators.
+  \item[Curated database] A collection of relations entered by people who read the papers, such as SIGNOR, OmniPath and CollecTRI.
+  \item[Edge] A link between genes, with its source and any available direction, sign and supporting sentences.
+  \item[Expression] How much of a gene's product a cell makes.
+  \item[Gene regulatory network] A graph whose edges say which gene acts on which, and how.
+  \item[Fresh queries] New queries, prepared and sealed before any run and run once, on gene pairs in no earlier set. Results on
+    them cannot have been tuned to them; afterwards they count as development data.
+  \item[Held-out queries] Nine queries kept apart on 17 November so that no setting was chosen on them. Most checks since were
+    decided on them, so they are development data now.
+  \item[HGNC] The committee that assigns official human gene symbols.
+  \item[INDRA] An open system that assembles statements from text readers and databases; the closest existing tool.
+  \item[Knockdown] An experiment that lowers the activity of one gene and measures what changes.
+  \item[Knowledge base] The set of known signed, directed relations that a causal analysis method such as CRNA starts from.
+  \item[Open-weight model] A language model that can be downloaded and run on one's own hardware.
+  \item[Pathway] A named group of genes that act together, such as PI3K/AKT.
+  \item[Perturb-seq] An experiment that switches off one gene per cell, for thousands of genes at once, and measures the expression of all genes.
+  \item[Preparation] Reading papers in advance and running the query in the application to cache the sign checks.
+  \item[PubTator3] The NCBI service that marks genes, chemicals, diseases and cell lines in PubMed articles.
+  \item[RegulaTome] A public corpus of relations labelled by hand with direction and sign.
+  \item[Strategy] One way of turning sentences into claims: \code{fast}, \code{deep} or the keyword baseline.
+  \item[Swap check, check model] The two checks on the language model's signs: the same question with the genes' labels
+    swapped, and a second small model, trained on the curated databases' signs, asked once more.
+  \item[Tier] A label that says how far an edge's sign is backed (Table~\ref{tab:tiers}).
+  \item[Topic query] A question given as a stimulus, cell lines and pathways.
+\end{description}
+
+\clearpage
+% =====================================================================
+\section{References}
+% =====================================================================
+
+\begingroup
+\renewcommand{\section}[2]{}
+\fontsize{10.5}{13}\selectfont
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{99}
+\setlength{\itemsep}{0.2em}
+\bibitem{nlmstats} National Library of Medicine, ``MEDLINE PubMed Production Statistics.''
+  Available: \url{https://www.nlm.nih.gov/bsd/medline_pubmed_production_stats.html} [Accessed Nov. 14, 2026].
+\bibitem{crna} D. He, J.-E. Dazard, F. Eris, A. Durmaz and G. Bebek, ``Integrative network
+  analysis discovers causal regulatory network of system level measurements,'' submitted, 2024.
+\bibitem{signor} P. Lo Surdo \emph{et al.}, ``SIGNOR 3.0, the SIGnaling network open resource
+  3.0: 2022 update,'' \emph{Nucleic Acids Research}, vol. 51, no. D1, pp. D631--D637, 2023.
+\bibitem{omnipath} D. T\"urei \emph{et al.}, ``Integrated intra- and intercellular signaling
+  knowledge for multicellular omics analysis,'' \emph{Molecular Systems Biology}, vol. 17,
+  no. 3, e9923, 2021.
+\bibitem{collectri} S. M\"uller-Dott \emph{et al.}, ``Expanding the coverage of regulons from
+  high-confidence prior knowledge for accurate estimation of transcription factor activities,''
+  \emph{Nucleic Acids Research}, vol. 51, no. 20, pp. 10934--10949, 2023.
+\bibitem{string} D. Szklarczyk \emph{et al.}, ``The STRING database in 2025: protein networks
+  with directionality of regulation,'' \emph{Nucleic Acids Research}, vol. 53, no. D1,
+  pp. D730--D737, 2025.
+\bibitem{pubtator3} C.-H. Wei \emph{et al.}, ``PubTator 3.0: an AI-powered literature resource
+  for unlocking biomedical knowledge,'' \emph{Nucleic Acids Research}, vol. 52, no. W1,
+  pp. W540--W546, 2024.
+\bibitem{indra} B. M. Gyori \emph{et al.}, ``From word models to executable models of signaling
+  networks using automated assembly,'' \emph{Molecular Systems Biology}, vol. 13, no. 11, 954,
+  2017.
+\bibitem{ipa} A. Kr\"amer, J. Green, J. Pollard and S. Tugendreich, ``Causal analysis approaches
+  in Ingenuity Pathway Analysis,'' \emph{Bioinformatics}, vol. 30, no. 4, pp. 523--530, 2014.
+\bibitem{hgnc} R. L. Seal \emph{et al.}, ``Genenames.org: the HGNC resources in 2023,''
+  \emph{Nucleic Acids Research}, vol. 51, no. D1, pp. D1003--D1009, 2023.
+\bibitem{europepmc} S. Rosonovski \emph{et al.}, ``Europe PMC in 2023,'' \emph{Nucleic Acids
+  Research}, vol. 52, no. D1, pp. D1668--D1676, 2024.
+\bibitem{biomedbert} Y. Gu \emph{et al.}, ``Domain-specific language model pretraining for
+  biomedical natural language processing,'' \emph{ACM Transactions on Computing for Healthcare},
+  vol. 3, no. 1, pp. 1--23, 2021.
+\bibitem{regulatome} K. Nastou \emph{et al.}, ``RegulaTome: a corpus of typed, directed, and
+  signed relations between biomedical entities in the scientific literature,'' \emph{Database},
+  vol. 2024, baae095, 2024.
+\bibitem{langgraph} LangChain, ``LangGraph,'' software.
+  Available: \url{https://github.com/langchain-ai/langgraph} [Accessed Nov. 14, 2026].
+\bibitem{ollama} Ollama, software. Available: \url{https://ollama.com} [Accessed Nov. 14, 2026].
+\bibitem{vllm} W. Kwon \emph{et al.}, ``Efficient memory management for large language model
+  serving with PagedAttention,'' in \emph{Proc. SOSP}, 2023, pp. 611--626.
+\bibitem{uml} Object Management Group, ``Unified Modeling Language, Version 2.5.1,'' 2017.
+\bibitem{bruegge} B. Bruegge and A. H. Dutoit, \emph{Object-Oriented Software Engineering, Using
+  UML, Patterns, and Java}, 2nd ed., Prentice-Hall, 2004.
+\bibitem{ncbikey} NLM Support Center, ``What is an API key and how can I get it?''
+  Available: \url{https://support.nlm.nih.gov/kbArticle/?pn=KA-05317} [Accessed Nov. 14, 2026].
+\bibitem{iso29148} ISO/IEC/IEEE, ``29148:2018 Systems and software engineering -- Requirements
+  engineering,'' 2018.
+\bibitem{openapi} OpenAPI Initiative, ``OpenAPI Specification v3.1.0,'' 2021.
+\bibitem{rfc4180} Y. Shafranovich, ``Common Format and MIME Type for Comma-Separated Values
+  (CSV) Files,'' RFC 4180, 2005. Available: \url{https://www.rfc-editor.org/rfc/rfc4180} [Accessed Nov. 14, 2026].
+\bibitem{graphml} U. Brandes, M. Eiglsperger, I. Herman, M. Himsolt and M. S. Marshall, ``GraphML
+  progress report: structural layer proposal,'' in \emph{Graph Drawing (GD 2001)}, LNCS 2265,
+  Springer, 2002, pp. 501--512.
+\bibitem{ndex} D. Pratt \emph{et al.}, ``NDEx, the Network Data Exchange,'' \emph{Cell Systems},
+  vol. 1, no. 4, pp. 302--305, 2015.
+\bibitem{bioc} D. C. Comeau \emph{et al.}, ``BioC: a minimalist approach to interoperability for
+  biomedical text processing,'' \emph{Database}, vol. 2013, bat064, 2013.
+\bibitem{acmcode} Association for Computing Machinery, ``ACM Code of Ethics and Professional
+  Conduct,'' 2018. Available: \url{https://www.acm.org/code-of-ethics} [Accessed Nov. 14, 2026].
+\bibitem{perturbseq} J. M. Replogle \emph{et al.}, ``Mapping information-rich genotype-phenotype
+  landscapes with genome-scale Perturb-seq,'' \emph{Cell}, vol. 185, no. 14, pp. 2559--2575, 2022.
+\bibitem{biored} L. Luo \emph{et al.}, ``BioRED: a rich biomedical relation extraction dataset,''
+  \emph{Briefings in Bioinformatics}, vol. 23, no. 5, bbac282, 2022.
+\bibitem{l1000} A. Subramanian \emph{et al.}, ``A next generation connectivity map: L1000 platform and
+  the first 1,000,000 profiles,'' \emph{Cell}, vol. 171, no. 6, pp. 1437--1452, 2017.
+\bibitem{knocktf} C. Feng \emph{et al.}, ``KnockTF: a comprehensive human gene expression profile
+  database with knockdown/knockout of transcription factors,'' \emph{Nucleic Acids Research},
+  vol. 48, no. D1, pp. D93--D100, 2020.
+\bibitem{xatlas} Xaira Therapeutics, ``X-Atlas/Orion,'' genome-wide CRISPRi Perturb-seq data in HCT116
+  and HEK293T cells, figshare+, item 29190726.
+\bibitem{encode} The ENCODE Project Consortium \emph{et al.}, ``Expanded encyclopaedias of DNA elements
+  in the human and mouse genomes,'' \emph{Nature}, vol. 583, pp. 699--710, 2020.
+\end{thebibliography}
+\endgroup
+
+% Run records for the team. These notes do not appear in the PDF.
+% Section 2, database comparisons — #853 (1346859), summary.md
+% Publication cutoff and STRING evidence — #855 (90d998d) and #860 (6d737b2), summary.md
+% Calibration — #797 (0f8959b), calibration_test/summary.md
+% Audits and tiers — #547 (6422fe4), summary.md, and #554 (670d15a), audit/summary.md and summary.md
+% NFR-10 and NFR-11 — #313 (aa67373) and #574 (e698216), summary.md
+% NFR-10 and NFR-12 — #730 and #731 (eb2b939), summary.md and runs.csv
+% R2, G3 and WP6 — ENCODE rule 1c5c32c, #832 (37868b5), summary.md, and #899 (ca1c9dc), encode_stage2/summary.md
+% R2, literature agreement — #861 (354ac60), summary.md
+
+\end{document}
