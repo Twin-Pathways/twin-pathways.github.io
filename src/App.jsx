@@ -3,7 +3,7 @@ import EdgeDemo from './components/EdgeDemo.jsx';
 import GeneNetwork3D from './components/GeneNetwork3D.jsx';
 import content from './content.json';
 
-const { site, about, team, advisors, reports } = content;
+const { site, about, team, advisors, reports, materials } = content;
 
 function TeamLine({ list }) {
   return (
@@ -39,6 +39,46 @@ function People({ list }) {
   );
 }
 
+function FileRow({ title, href, people }) {
+  if (href) {
+    return (
+      <a href={href}>
+        <span className="reports__title">{title}</span>
+        <span className="reports__kind">Open</span>
+      </a>
+    );
+  }
+  // A row with one file per person, such as the logbooks: names become links as they are added.
+  const anyReady = people?.some((p) => p.href);
+  return (
+    <div className="reports__pending">
+      <div>
+        <span className="reports__title">{title}</span>
+        {people && (
+          <ul className="reports__people">
+            {people.map((p) => (
+              <li key={p.name}>
+                {p.href ? <a href={p.href} target="_blank" rel="noreferrer">{p.name}</a> : p.name}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {!anyReady && <span className="reports__kind">Coming soon</span>}
+    </div>
+  );
+}
+
+function FileList({ list }) {
+  return (
+    <ul className="reports">
+      {list.map((item) => (
+        <li key={item.title}><FileRow {...item} /></li>
+      ))}
+    </ul>
+  );
+}
+
 export default function App() {
   const peopleSections = [
     { id: 'team', title: 'Team', list: team, note: `${site.team}, ${site.university}.` },
@@ -57,6 +97,7 @@ export default function App() {
             <li key={s.id}><a href={`#${s.id}`}>{s.title}</a></li>
           ))}
           {reports.length > 0 && <li><a href="#reports">Reports</a></li>}
+          {materials.length > 0 && <li><a href="#materials">Materials</a></li>}
         </ul>
       </nav>
 
@@ -97,23 +138,13 @@ export default function App() {
 
         {reports.length > 0 && (
           <Section id="reports" title="Reports">
-            <ul className="reports">
-              {reports.map((r, i) => (
-                <li key={i}>
-                  {r.href ? (
-                    <a href={r.href}>
-                      <span className="reports__title">{r.title}</span>
-                      <span className="reports__kind">Open</span>
-                    </a>
-                  ) : (
-                    <div className="reports__pending">
-                      <span className="reports__title">{r.title}</span>
-                      <span className="reports__kind">Coming soon</span>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <FileList list={reports} />
+          </Section>
+        )}
+
+        {materials.length > 0 && (
+          <Section id="materials" title="Materials">
+            <FileList list={materials} />
           </Section>
         )}
       </main>

@@ -1,0 +1,209 @@
+% GENIE5 - CS491 personal project logbook, Sırrı Kaan Oğuzkan. Compile with latexmk -pdf.
+% Entries come from the author's commits, pull requests and reports in Twin-Pathways/genie5.
+% Output of the GPU queue (job requests, commits that only record a job's result) is left out.
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{tgtermes}
+\usepackage[left=2.5cm,right=2.5cm,top=2.3cm,bottom=2.5cm,footskip=1.2cm]{geometry}
+\usepackage{microtype}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+\usepackage[hidelinks,pdftitle={GENIE5 personal project logbook},pdfauthor={Sırrı Kaan Oğuzkan}]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt}
+\linespread{1.05}
+\raggedright
+\widowpenalty=10000 \clubpenalty=10000
+\definecolor{head}{HTML}{EDEDED}
+\definecolor{line}{HTML}{BFBFBF}
+\arrayrulecolor{line}
+\renewcommand{\arraystretch}{1.3}
+
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\footnotesize GENIE5\quad/\quad Sırrı Kaan Oğuzkan\quad/\quad\thepage}
+
+\newcommand{\period}[2]{\par\addvspace{15pt}\needspace{6\baselineskip}{\large\bfseries #1\quad #2\par}\nopagebreak\vspace{1pt}}
+\newcommand{\entry}[2]{\par\addvspace{8pt}\needspace{4\baselineskip}\textit{#1}\quad\textbf{#2}\par\nopagebreak\vspace{-1.5pt}}
+\newcommand{\pr}[1]{\href{https://github.com/Twin-Pathways/genie5/pull/#1}{\##1}}
+\newcommand{\refs}[1]{\par\nopagebreak{\footnotesize #1\par}}
+
+\begin{document}
+
+{\Large\bfseries GENIE5 personal project logbook\par}
+\vspace{1pt}
+\textbf{Sırrı Kaan Oğuzkan/22302668\quad T2632}
+
+I lead three work packages for Twin-Pathways: the platform and web app, cell-line networks and CRNA, and our reports. GENIE5 reads
+papers and builds a graph of which genes activate or inhibit which. I put this logbook together on 27 December 2026 from my commits, pull
+requests and reports.
+
+\period{September--October 2026}{Building a shared base}
+
+\entry{2 October}{A setup everyone could start from}
+I had made the first commit on 28 September and put the project website online two days later. Now I set up the backend, database,
+frontend and a Docker Compose stack of five containers. The job itself was still a placeholder, but it already ran through the real
+worker. I split the work into five pull requests to keep the reviews short.
+\refs{Pull requests \pr{67}, \pr{68}, \pr{71}, \pr{72} and \pr{73}.}
+
+\entry{13 October}{Can we search papers fast enough?}
+I timed live searches on NCBI and Europe PMC. Asking about 150 genes pair by pair would take about 37 minutes. One Europe PMC search
+split into three parallel parts returned 1,500 abstracts in 6.3 seconds. I concluded that we should search for the whole gene list and
+look for the pairs afterwards.
+
+\entry{16 October}{What happens when Redis is down}
+I ran the real server with Redis switched off. Submitting a job hung for about 19 seconds and then failed with a 500 error. I made the
+API check Redis first, so it now refuses straight away with a clear message.
+\refs{Pull request \pr{81}.}
+
+\entry{19 October}{One pipeline instead of three}
+Three parts of the project had been built in parallel, and they disagreed on what the product was. I wrote three decision records that
+proposed one pipeline where only the reading step can be swapped. I built its stages and a web page with a 3D graph, connected Alper's
+agents as the main reading strategy, and merged everything.
+\refs{Pull requests \pr{87}, \pr{88}, \pr{124} and \pr{140}.}
+
+\entry{27 October}{Zero edges or not finished?}
+I turned our mentor's six example queries into tests and also ran them live. With a cold cache, all six ran out of time while papers
+were still downloading, and the tool printed ``0 edges''. That looked as if nothing had been found. It now says the result is incomplete.
+\refs{Pull requests \pr{144} and \pr{145}.}
+
+\period{November 2026}{Reading faster and checking our signs}
+
+\entry{13 November}{Specification report}
+I added the first version of our Project Specification Report, along with our analysis of the Bebek lab's CRNA tool. I kept updating the
+report as results came in and finished it on 23 November.
+\refs{Pull requests \pr{174}, \pr{199}, \pr{283} and \pr{285}.}
+
+\entry{17 November}{Asking the language model less}
+I built a strategy we call \emph{fast}. A trained reader goes through every sentence that names two of the genes, and the language model
+only sees the pairs the reader is unsure of. On nine queries we hadn't tuned on, 87.8\% of the signs agreed with the curated databases.
+For INDRA, an existing tool, it was 82.2\%.
+
+A run with 1,000 genes used 25~GB of memory and was killed. The download step was also parsing every paper into memory, so I changed it
+to only fill the cache.
+\refs{Pull requests \pr{178}, \pr{180} and \pr{184}.}
+
+\entry{19 November}{Whose mistake was it?}
+On the example queries, 252 signs disagreed with the databases. I fixed the rules for judging them before any was read. The audit put 80
+down to our own errors and 83 to likely database errors. Most of the rest came from context, or from a different meaning of the sign.
+\refs{Pull request \pr{189}.}
+
+\entry{20 November}{One paper or two}
+I checked whether a sign backed by a single paper deserves the same trust as one backed by two or more. It didn't on either query set, so
+these links now get their own tier in the results.
+
+\vspace{3pt}
+{\small
+\begin{tabular}{|>{\raggedright\arraybackslash}p{6.6cm}|>{\raggedleft\arraybackslash}p{3.5cm}|>{\raggedleft\arraybackslash}p{3.5cm}|}
+\hline
+\rowcolor{head}\textbf{Sentences from} & \textbf{Example queries} & \textbf{Held-out queries}\\\hline
+One paper & 84.4\% & 78.9\%\\\hline
+Two or more papers & 95.5\% & 94.6\%\\\hline
+\end{tabular}\par}
+\vspace{1pt}
+{\footnotesize\textit{Share of ``probable'' signs that agree with the databases. Pull request \pr{193}.}\par}
+
+\entry{20 November}{Sharing one GPU between five people}
+Our data and our only suitable GPU are on one laptop, so nobody else could run a benchmark. I built a queue for it. One command opens a
+GitHub issue, the laptop runs the job in a locked container, and the answer comes back on the issue. To test the lock I wrote a hostile
+job that tries to read private files and reach the local network. Every attempt fails.
+\refs{Pull requests \pr{203} and \pr{204}.}
+
+\period{Late November 2026}{The web app and our main test}
+
+\entry{21 November}{A file read while it was being written}
+I brought the tiers and cited sentences into the web app and added one network per cell line. While I was at it, a test failed at random.
+A status check had read a file in the instant it was being rewritten. Now the new version is written next to it and swapped in whole.
+
+{\small\ttfamily\hspace*{1.2em}tmp.write\_text(text)\\\hspace*{1.2em}os.replace(tmp, path)\par}
+\refs{Pull requests \pr{239}, \pr{243}, \pr{244} and \pr{252}.}
+
+\entry{23 November}{Under 30 seconds, and into other tools}
+I cached the sentences of each paper so that a repeated query doesn't parse them again. Every example query now finishes in under 30
+seconds if its papers have been read before. A new question still takes minutes. I also added downloads for Cytoscape, GraphML, JSON and
+CRNA.
+\refs{Pull requests \pr{267}, \pr{316} and \pr{318}.}
+
+\entry{24 November}{The test that didn't work out}
+Our main idea was that a network built for one cell line would predict experiments in that line better. Before testing it on Perturb-seq
+data I wrote down what we'd say if it worked and what we'd say if it didn't. Then I froze the settings and ran it once. The score was
+0.104 against 0.087 by chance, too close to tell apart. I reported the claim as not supported.
+\refs{Pull requests \pr{288}, \pr{375} and \pr{475}.}
+
+\entry{26 November}{Asking the same question twice}
+Alper had suggested swapping the gene labels in the question to see if Qwen's answer still held, and I built that check. In one comparison
+the two sides turned out to have read different sentences, so I threw the result out and ran it again.
+
+I also fine-tuned Qwen. As the main model it lost 7.6\% of the right signs, and my limit was 5\%. As a second opinion that can only remove
+a sign, it passed.
+\refs{Pull requests \pr{450}, \pr{451} and \pr{467}.}
+
+\period{Early December 2026}{New questions and CRNA}
+
+\entry{1 December}{Questions we hadn't used before}
+We had run the held-out queries so often that a good score on them no longer proved much. I drew new sets and fixed the rules first. Over
+the next days our claim about sign quality held on the second set, but not on the first or the third. On the second and third sets, a blind
+check by a jury of models found that GENIE5 had read its sentences correctly about 97\% of the time.
+\refs{Pull requests \pr{518}, \pr{543}, \pr{553} and \pr{558}.}
+
+\entry{2 December}{Rules for our coding agents}
+All five of us use coding agents. I work with Claude Code, and nearly all of my commits carry its co-author line. I wrote one set of rules
+for everyone's agents and a guard that stops them from pushing to the main branch or merging.
+\refs{Pull requests \pr{580} and \pr{581}.}
+
+\entry{3 December}{One stopped job, five failed ones}
+A job hit its six-hour limit and left half-written database files next to our cache. The next five jobs failed within minutes. The step
+that copies files back now skips that kind of file.
+\refs{Pull request \pr{606}.}
+
+\entry{6 December}{CRNA with our links}
+I ran CRNA on ten cell lines with and without our links. With them its network reached 67\% of the starting genes instead of 28\%, but
+agreement with the measured expression didn't improve. Alper repeated the comparison and got the same network figures. We wrote it up
+together for Prof.\ Bebek. I also tested the cell-line idea on more data, and it wasn't supported there either.
+\refs{Pull requests \pr{643}, \pr{671} and \pr{694}.}
+
+\period{Mid-December 2026}{Missing links and the demo}
+
+\entry{13 December}{Offline without noticing}
+The laptop had been offline for eight hours on 8 December. Papers it couldn't reach were counted as refused, so the scores dropped and
+nothing reported an error. A run now fails if it can't reach more than 1\% of its papers.
+\refs{Pull request \pr{818}.}
+
+\entry{15 December}{Finding gene names ourselves}
+PubTator3 only points us to papers where it already links two genes. That explained more than half of the links we missed completely. I
+trained our own tagger to find gene names in the rest. On our development queries it added 233 right signs and 33 wrong ones.
+
+On the same day I compared us with STRING. It was more accurate than GENIE5 on all three new query sets, 96.9\% against 89.7\% on the
+second.
+\refs{Pull requests \pr{850} and \pr{852}.}
+
+\entry{20 December}{Getting the demo ready}
+I added a query history shared between devices and an interactive page that explains the architecture. Turab combined them with the new
+interface, and I merged it on 22 December. I had also drafted the Analysis and Requirements Report, which Alper completed.
+\refs{Pull requests \pr{858} and \pr{949}.}
+
+\entry{Decisions}{The choices behind this work}
+\vspace{3pt}
+{\small
+\begin{tabular}{|>{\raggedright\arraybackslash}p{4.6cm}|>{\raggedright\arraybackslash}p{8.2cm}|>{\raggedright\arraybackslash}p{1.4cm}|}
+\hline
+\rowcolor{head}\textbf{Decision} & \textbf{Why} & \textbf{Where}\\\hline
+Flag doubtful signs, don't delete them & Deleting the signs we take from PubTator3 would have lost 94 right ones to remove 29 wrong ones. &
+\pr{189}, \pr{255}\\\hline
+Run every queue job in a locked container & Anyone on the team can send their own script, and it must not reach the owner's files. &
+\pr{203}\\\hline
+Write the rule first and run the final test once & We can't adjust the claim after seeing the result. & \pr{288}, \pr{518}\\\hline
+Use the second model only where it's installed & The app still has to work on a teammate's computer without it. & \pr{468}\\\hline
+\end{tabular}\par}
+
+\entry{CS492}{Planned work for spring 2027}
+I'll finish the API in \textbf{February and March} and work with Alper and Turab on new ideas for cell-line differences until
+\textbf{April}. In \textbf{March} the whole team will run a usability test with at least five outside researchers.
+
+{\footnotesize\textbf{GitHub record, 27 December 2026}\quad Of my 143 pull requests, 134 had merged and five were still open. The other four
+were closed because their code went in with \pr{140}. Commits that only record results from our GPU queue are not covered here.\par}
+
+\end{document}
